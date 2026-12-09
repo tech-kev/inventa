@@ -41,7 +41,7 @@ from . import locations as loc_svc
 ENTITIES: dict[str, tuple[type, Any]] = {
     "user": (User, user_public),
     "location_type": (LocationType, type_out),
-    "location": (Location, location_out),
+    "location": (Location, lambda loc: location_sync_out(loc)),
     "item": (Item, item_out),
     "photo": (Photo, photo_out),
     "ai_suggestion": (AiSuggestion, suggestion_out),
@@ -60,6 +60,16 @@ MAX_FUTURE = timedelta(minutes=5)
 
 
 # --- pull -----------------------------------------------------------------------
+
+
+def location_sync_out(loc: Location) -> dict:
+    """Locations for the app carry the NTAG password, so protected tags can be
+    rewritten offline. Only authenticated devices ever receive this."""
+    return {
+        **location_out(loc),
+        "nfc_password_hex": security.nfc_password(loc.tag_token).hex().upper(),
+        "nfc_pack_hex": security.NFC_PACK.hex().upper(),
+    }
 
 
 def pull(db: Session, since: int, limit: int) -> dict:

@@ -193,3 +193,11 @@ def test_offline_written_nfc_uid_moves(device, client):
     device.post("/api/sync/push", json={"ops": [op("location", b_id, {"nfc_uid": "04AABBCCDDEEFF"}, base_seq=b["seq"])]})
     assert client.get(f"/api/locations/{a['id']}").json()["nfc_uid"] is None
     assert client.get(f"/api/locations/{b_id}").json()["nfc_uid"] == "04AABBCCDDEEFF"
+
+
+def test_pull_includes_nfc_password_for_locations(device, client):
+    loc = client.post("/api/locations", json={"name": "Box"}).json()
+    changes, _ = pull_all(device)
+    data = next(c for c in changes if c["id"] == loc["id"])["data"]
+    expected = client.get(f"/api/locations/{loc['id']}/nfc").json()["password_hex"]
+    assert data["nfc_password_hex"] == expected and len(data["nfc_pack_hex"]) == 4
