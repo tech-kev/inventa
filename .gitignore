@@ -25,7 +25,8 @@ android/.kotlin/
 keystore.properties
 
 # Local data and tooling
-data/
+/data/
+/server/data/
 .playwright-mcp/
 .env
 *.log

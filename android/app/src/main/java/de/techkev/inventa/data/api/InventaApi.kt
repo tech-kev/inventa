@@ -1,0 +1,52 @@
+package de.techkev.inventa.data.api
+
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
+import retrofit2.http.Query
+import retrofit2.http.Streaming
+import retrofit2.http.Url
+
+interface InventaApi {
+    @GET("api/setup/status")
+    suspend fun setupStatus(): SetupStatus
+
+    /** Absolute URL: at login the server is not configured yet. */
+    @POST
+    suspend fun deviceLogin(@Url url: String, @Body body: DeviceLoginRequest): DeviceLoginResponse
+
+    @POST("api/auth/device/logout")
+    suspend fun deviceLogout()
+
+    @GET("api/auth/me")
+    suspend fun me(): MeResponse
+
+    @GET("api/sync/pull")
+    suspend fun pull(@Query("since") since: Long, @Query("limit") limit: Int = 500): PullResponse
+
+    @POST("api/sync/push")
+    suspend fun push(@Body body: PushRequest): PushResponse
+
+    @PUT("api/photos/{id}")
+    suspend fun uploadPhoto(@Path("id") id: String, @Body body: RequestBody): ResponseBody
+
+    @Streaming
+    @GET("api/photos/{id}/{variant}")
+    suspend fun downloadPhoto(@Path("id") id: String, @Path("variant") variant: String): ResponseBody
+
+    @GET("api/nfc/password")
+    suspend fun nfcPassword(@Query("token") token: String): NfcPassword
+
+    @GET("api/items/{id}/history")
+    suspend fun itemHistory(@Path("id") id: String): List<HistoryEntry>
+
+    @GET("api/inbox/stats")
+    suspend fun inboxStats(): InboxStats
+
+    @POST("api/inbox/analyze")
+    suspend fun analyzeNow(): AnalyzeResponse
+}
