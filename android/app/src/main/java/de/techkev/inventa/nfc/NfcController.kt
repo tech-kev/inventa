@@ -7,8 +7,10 @@ import android.nfc.tech.Ndef
 import android.os.Bundle
 import de.techkev.inventa.core.TagUrl
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,9 +23,11 @@ data class TagScan(val uid: String, val url: String?, val token: String?, val ta
  */
 @Singleton
 class NfcController @Inject constructor() {
-    private val _scans = MutableSharedFlow<TagScan>(extraBufferCapacity = 8)
-    /** Scans nobody consumed; MainActivity opens the location. */
-    val scans: SharedFlow<TagScan> = _scans
+    // A channel, not a SharedFlow: a tag that cold-starts the app arrives before the
+    // UI collects and must wait for it instead of being dropped.
+    private val _scans = Channel<TagScan>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Scans nobody consumed; the app opens the location. Each scan is delivered once. */
+    val scans: Flow<TagScan> = _scans.receiveAsFlow()
 
     private val consumers = ArrayDeque<(TagScan) -> Boolean>()
     private var writeJob: CompletableDeferred<Tag>? = null
@@ -64,14 +68,14 @@ class NfcController @Inject constructor() {
         }
         val scan = parse(tag)
         val handled = synchronized(consumers) { consumers.lastOrNull() }?.invoke(scan) ?: false
-        if (!handled) _scans.tryEmit(scan)
+        if (!handled) _scans.trySend(scan)
     }
 
     /** Tag that launched the app (NDEF_DISCOVERED) or a scanned QR code. */
     fun dispatchUrl(url: String) {
         val scan = TagScan(uid = "", url = url, token = TagUrl.token(url), tag = null)
         val handled = synchronized(consumers) { consumers.lastOrNull() }?.invoke(scan) ?: false
-        if (!handled) _scans.tryEmit(scan)
+        if (!handled) _scans.trySend(scan)
     }
 
     fun parse(tag: Tag): TagScan {
