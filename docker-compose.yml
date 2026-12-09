@@ -1,7 +1,9 @@
 services:
   inventa:
-    image: ghcr.io/tech-kev/inventa:latest
+    # Built from this repository on every (re)deploy. To use the published image
+    # instead, replace "build" and "pull_policy" with: image: ghcr.io/tech-kev/inventa:latest
     build: .
+    pull_policy: build
     container_name: inventa
     restart: unless-stopped
     # UID/GID of the files in the data directory.

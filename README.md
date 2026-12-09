@@ -35,7 +35,7 @@ docker compose up -d
 | `PUID` / `PGID` | `1000` / `100` | Benutzer und Gruppe, unter denen der Container läuft (Besitzer von `DATA_DIR`) |
 | `TZ` | `Europe/Berlin` | Zeitzone, u. a. für die Uhrzeit des nächtlichen Backups |
 
-Das Image wird bei jedem Push auf `main` nach `ghcr.io/tech-kev/inventa` gebaut (`latest`, bei Tags `vX.Y.Z` zusätzlich `X.Y.Z` und `X.Y`). Ohne Zugriff auf die Registry baut Compose das Image aus dem Repo (`build: .`).
+Compose baut das Image bei jedem (Re-)Deploy aus dem Repo. Zusätzlich veröffentlicht die CI es unter `ghcr.io/tech-kev/inventa` (`latest`, bei Tags `vX.Y.Z` auch `X.Y.Z` und `X.Y`); wer das nutzen will, ersetzt in `docker-compose.yml` `build`/`pull_policy` durch `image: ghcr.io/tech-kev/inventa:latest`.
 
 Der Datenordner muss dem Container-Benutzer gehören:
 
