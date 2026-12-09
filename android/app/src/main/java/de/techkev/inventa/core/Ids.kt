@@ -43,6 +43,12 @@ object TagUrl {
     fun token(url: String?): String? = url?.trim()?.let { pattern.matchEntire(it)?.groupValues?.get(1) }
 
     fun build(baseUrl: String, token: String): String = "${baseUrl.trimEnd('/')}/t/$token"
+
+    /** "https://inventa.example.org/t/abc…" → "https://inventa.example.org" (server address from a label). */
+    fun baseUrl(url: String?): String? {
+        if (token(url) == null) return null
+        return url!!.trim().substringBeforeLast("/t/").trimEnd('/')
+    }
 }
 
 fun formatNumber(number: Int?): String = if (number == null) "#neu" else "#" + number.toString().padStart(3, '0')

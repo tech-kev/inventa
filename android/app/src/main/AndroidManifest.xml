@@ -33,7 +33,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Android App Link: {base}/t/{token} opens the location. -->
+            <!-- Tag scanned while the app is not in the foreground. The host is whatever
+                 server was entered at login, so any host with a /t/ path is accepted. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="*" />
+                <data android:pathPrefix="/t/" />
+            </intent-filter>
+
+            <!-- Optional verified App Link for clicked links ({base}/t/{token}). Android
+                 needs this host at build time (INVENTA_APP_LINK_HOST); without it, links
+                 open in the browser and tags still work through the filter above. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -41,13 +54,6 @@
                 <data android:scheme="https" />
                 <data android:host="${appLinkHost}" />
                 <data android:pathPrefix="/t/" />
-            </intent-filter>
-
-            <!-- Tag scanned while the app is not in the foreground. -->
-            <intent-filter>
-                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="https" android:host="${appLinkHost}" android:pathPrefix="/t/" />
             </intent-filter>
         </activity>
 

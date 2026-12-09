@@ -1,6 +1,8 @@
-# Android App Links einrichten
+# Android App Links einrichten (optional)
 
-Tag-URLs (`https://inventa.example.org/t/…`) sollen direkt die App öffnen und nicht den Browser. Dafür prüft Android beim Installieren der App die Datei `/.well-known/assetlinks.json` auf deinem Server.
+Die Adresse des Servers gibt man in der App beim ersten Start ein. NFC-Tags mit `…/t/{token}` öffnet die App für jede Adresse, auch wenn sie geschlossen ist, und in der App werden Tags und QR-Codes immer erkannt. Dafür ist nichts weiter einzurichten.
+
+Diese Anleitung betrifft nur **angeklickte Links** (z. B. eine Tag-URL in einer Nachricht): Damit sie die App statt des Browsers öffnen, prüft Android beim Installieren die Datei `/.well-known/assetlinks.json` auf deinem Server. Den Host muss Android dafür schon beim Build kennen: GitHub-Variable `APP_LINK_HOST` setzen (siehe [release-secrets.md](release-secrets.md)) und die App neu bauen.
 
 ## 1. Fingerprint des Signaturzertifikats ermitteln
 

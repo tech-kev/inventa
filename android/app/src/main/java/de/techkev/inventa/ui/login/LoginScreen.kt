@@ -12,7 +12,22 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import de.techkev.inventa.core.TagUrl
+import de.techkev.inventa.ui.components.CameraPermissionGate
+import de.techkev.inventa.ui.components.CameraPreview
+import de.techkev.inventa.ui.components.rememberCamera
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -82,17 +97,24 @@ class LoginViewModel @Inject constructor(
 
 @Composable
 fun LoginScreen(vm: LoginViewModel = hiltViewModel()) {
+    var scanning by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text("Inventa", style = MaterialTheme.typography.displaySmall)
-        Text("Melde dich mit deinem Inventa-Konto an. Die Daten werden danach auf diesem Gerät gespiegelt und funktionieren auch offline.",
+        Text("Gib die Adresse deines Inventa-Servers ein, also den Link, unter dem du Inventa im Browser öffnest. Die Daten werden danach auf diesem Gerät gespiegelt und funktionieren auch offline.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
-            value = vm.server, onValueChange = { vm.server = it }, label = { Text("Server-Adresse") },
+            value = vm.server, onValueChange = { vm.server = it }, label = { Text("Inventa-Adresse (Link)") },
             placeholder = { Text("https://inventa.example.org") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            supportingText = { Text("Oder per QR-Code eines gedruckten Etiketts übernehmen.") },
+            trailingIcon = {
+                IconButton(onClick = { scanning = true }) {
+                    Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Adresse von einem Etikett scannen")
+                }
+            },
         )
         OutlinedTextField(
             value = vm.username, onValueChange = { vm.username = it }, label = { Text("Benutzername") },
@@ -112,5 +134,25 @@ fun LoginScreen(vm: LoginViewModel = hiltViewModel()) {
         ) {
             if (vm.busy) CircularProgressIndicator(Modifier.padding(4.dp)) else Text("Anmelden")
         }
+    }
+    if (scanning) {
+        AlertDialog(
+            onDismissRequest = { scanning = false },
+            title = { Text("Etikett scannen") },
+            text = {
+                CameraPermissionGate {
+                    val camera = rememberCamera(onQr = { value ->
+                        TagUrl.baseUrl(value)?.let {
+                            vm.server = it
+                            scanning = false
+                        }
+                    })
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))) {
+                        CameraPreview(camera, Modifier.fillMaxSize())
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { scanning = false }) { Text("Abbrechen") } },
+        )
     }
 }

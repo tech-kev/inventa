@@ -69,6 +69,9 @@ class SyncTest {
         assertEquals(t, TagUrl.token("https://inventa.example.org/t/$t"))
         assertEquals(t, TagUrl.token("https://other.host:8443/sub/t/$t?x=1"))
         assertNull(TagUrl.token("https://example.org/x/$t"))
+        assertEquals("https://inventa.example.org", TagUrl.baseUrl("https://inventa.example.org/t/$t"))
+        assertEquals("http://192.168.0.204:20017/sub", TagUrl.baseUrl("http://192.168.0.204:20017/sub/t/$t"))
+        assertNull(TagUrl.baseUrl("https://example.org/"))
     }
 
     // --- outbox -------------------------------------------------------------------

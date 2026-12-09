@@ -31,15 +31,15 @@ gh secret set ANDROID_KEY_ALIAS --body inventa
 gh secret set ANDROID_KEY_PASSWORD
 ```
 
-## 3. Variable für App Links
+## 3. Variable für App Links (optional)
 
 Unter **Variables** (nicht Secrets):
 
 | Variable | Beispiel | Wofür |
 |---|---|---|
-| `APP_LINK_HOST` | `inventa.example.org` | Host der Tag-URLs. Android braucht ihn beim Build im Manifest, damit `https://<host>/t/…` und NFC-Tags direkt die App öffnen. |
+| `APP_LINK_HOST` | `inventa.example.org` | Host für verifizierte App Links. Nur nötig, damit angeklickte Links `https://<host>/t/…` direkt die App öffnen. |
 
-Ohne die Variable funktioniert die App trotzdem; Tags und QR-Codes werden dann nur innerhalb der App erkannt (Scannen in der App, Erfassen, Verschieben), nicht beim Antippen eines Links oder wenn die App geschlossen ist.
+Ohne die Variable funktioniert alles andere: Die Server-Adresse gibt man in der App beim ersten Start ein, NFC-Tags öffnen die App für jede Adresse, Tags und QR-Codes werden in der App immer erkannt.
 
 ## 4. Fingerprint in Inventa eintragen
 

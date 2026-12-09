@@ -56,7 +56,7 @@ Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-perm
 
 ## Android-App
 
-Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start Server-Adresse, Benutzername und Passwort eingeben. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
+Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start fragt die App nach dem Link zu deinem Inventa (z. B. `https://inventa.example.org`), Benutzername und Passwort. Den Link kannst du auch per QR-Code eines gedruckten Etiketts übernehmen. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
 
 - **Suchen:** Suchfeld, zuletzt hinzugefügte Gegenstände, zuletzt besuchte Orte, großer Scan-Button.
 - **Erfassen:** Tag anhalten oder QR scannen, dann fotografieren. Nach jedem Foto optional Notiz (Diktat über die Tastatur) und Menge, „Nächster Gegenstand“. Funktioniert komplett offline.
@@ -66,14 +66,11 @@ Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/
 
 Release-Builds und die nötigen GitHub-Secrets: [docs/release-secrets.md](docs/release-secrets.md).
 
-### App Links einrichten
+### Tags und Links
 
-Damit Tag-URLs und NFC-Tags direkt die App öffnen:
+NFC-Tags öffnen den Ort in der App, egal unter welcher Adresse dein Server läuft, auch wenn die App gerade geschlossen ist. In der App werden Tags und QR-Codes immer erkannt.
 
-1. Beim Build die Variable `APP_LINK_HOST` setzen (GitHub-Repository-Variable, siehe [docs/release-secrets.md](docs/release-secrets.md)). Android braucht den Host im Manifest.
-2. SHA-256-Fingerprint des Signaturzertifikats unter **Einstellungen → Allgemein → Android App Links** eintragen. Inventa liefert daraus `/.well-known/assetlinks.json` aus.
-
-Details und Prüfung: [docs/app-links.md](docs/app-links.md). In der App selbst werden Tags und QR-Codes immer erkannt, auch ohne App Links.
+Nur für angeklickte Links (z. B. eine Tag-URL im Chat) braucht Android zusätzlich einen verifizierten App Link. Der Host muss dafür beim Build feststehen. Das ist optional, siehe [docs/app-links.md](docs/app-links.md).
 
 ## Tags beschreiben
 
