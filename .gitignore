@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+
+# Node
+node_modules/
+web/dist/
+
+# Built web UI (produced by Docker / npm run build)
+server/inventa/static/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
+*.keystore
+*.jks
+keystore.properties
+
+# Local data and tooling
+data/
+.playwright-mcp/
+.env
+*.log
+.DS_Store

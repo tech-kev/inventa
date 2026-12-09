@@ -1,0 +1,12 @@
+services:
+  inventa:
+    image: ghcr.io/tech-kev/inventa:latest
+    build: .
+    container_name: inventa
+    restart: unless-stopped
+    # UID/GID of the files in the data directory.
+    user: "${PUID:-1000}:${PGID:-100}"
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - ${DATA_DIR:-/srv/mergerfs/maindrive/AppData/Inventa}:/data

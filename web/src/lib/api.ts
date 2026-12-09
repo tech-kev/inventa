@@ -1,0 +1,57 @@
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+type Json = Record<string, unknown> | unknown[]
+
+async function request<T>(method: string, url: string, body?: Json | FormData): Promise<T> {
+  const headers: Record<string, string> = { 'x-inventa-csrf': '1' }
+  let payload: BodyInit | undefined
+  if (body instanceof FormData) {
+    payload = body
+  } else if (body !== undefined) {
+    headers['content-type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+  let res: Response
+  try {
+    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' })
+  } catch {
+    throw new ApiError(0, 'Server nicht erreichbar.')
+  }
+  if (!res.ok) {
+    let message = `Fehler ${res.status}`
+    try {
+      const data = await res.json()
+      if (typeof data.detail === 'string') message = data.detail
+    } catch {
+      /* not JSON */
+    }
+    if (res.status === 401 && !url.startsWith('/api/auth/') && !url.startsWith('/api/setup')) {
+      window.dispatchEvent(new CustomEvent('inventa:unauthorized'))
+    }
+    throw new ApiError(res.status, message)
+  }
+  const type = res.headers.get('content-type') ?? ''
+  return (type.includes('application/json') ? res.json() : res.blob()) as Promise<T>
+}
+
+export const api = {
+  get: <T>(url: string) => request<T>('GET', url),
+  post: <T>(url: string, body?: Json | FormData) => request<T>('POST', url, body ?? {}),
+  patch: <T>(url: string, body: Json) => request<T>('PATCH', url, body),
+  put: <T>(url: string, body: Json) => request<T>('PUT', url, body),
+  del: <T>(url: string) => request<T>('DELETE', url),
+}
+
+export function photoUrl(id: string, variant: 'thumb' | 'original' | 'ai' = 'thumb') {
+  return `/api/photos/${id}/${variant}`
+}
+
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
