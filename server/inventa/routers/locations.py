@@ -10,10 +10,16 @@ from sqlalchemy.orm import Session
 from .. import auth
 from ..db import get_db
 from ..models import Item, Location, LocationType, utcnow
-from ..serializers import item_counts, items_with_photos, location_out, path_out, type_out
+from ..serializers import item_counts, location_out, path_out, type_out
 from ..services import inventory as inv
 
 router = APIRouter(prefix="/api", tags=["locations"])
+
+
+def _with_path(db, items):
+    from .items import _with_path as with_path
+
+    return with_path(db, items)
 
 
 # --- types ----------------------------------------------------------------------
@@ -123,7 +129,7 @@ def get_location(loc_id: str, _: auth.Principal = Depends(auth.current), db: Ses
         "item_count": counts.get(loc.id, 0),
         "path": path_out(db, loc),
         "children": [{**location_out(c), "item_count": counts.get(c.id, 0)} for c in children],
-        "items": items_with_photos(db, list(items)),
+        "items": _with_path(db, list(items)),
     }
 
 

@@ -69,6 +69,15 @@ def housekeeping() -> None:
         from .models import AiImageToken
 
         db.query(AiImageToken).filter(AiImageToken.expires_at < utcnow() - timedelta(days=7)).delete()
+        # Files of photos deleted more than 30 days ago (rows stay as sync tombstones).
+        from .models import Photo
+        from .services import images
+
+        cutoff = utcnow() - timedelta(days=30)
+        for photo in db.query(Photo).filter(Photo.deleted_at.is_not(None), Photo.deleted_at < cutoff,
+                                            Photo.original_path.is_not(None)):
+            images.delete_files(photo.original_path, photo.thumb_path, photo.ai_path)
+            photo.original_path = photo.thumb_path = photo.ai_path = None
         db.commit()
 
 

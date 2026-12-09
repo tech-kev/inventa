@@ -55,3 +55,23 @@ def test_reorder_main_photo(client, jpeg):
     client.patch(f"/api/photos/{ids[2]}", json={"position": 0})
     photos = client.get(f"/api/items/{item['id']}").json()["photos"]
     assert [p["id"] for p in photos] == [ids[2], ids[0], ids[1]]
+
+
+def test_housekeeping_purges_old_deleted_photo_files(client, jpeg, data_dir):
+    from datetime import timedelta
+
+    from inventa.db import WriteSession
+    from inventa.main import housekeeping
+    from inventa.models import Photo, utcnow
+
+    item = client.post("/api/items", json={}).json()
+    photo = client.post(f"/api/items/{item['id']}/photos", files={"file": ("a.jpg", jpeg(), "image/jpeg")}).json()
+    client.delete(f"/api/photos/{photo['id']}")
+    with WriteSession() as db:
+        row = db.get(Photo, photo["id"])
+        files = [data_dir / "photos" / p for p in (row.original_path, row.thumb_path, row.ai_path)]
+        row.deleted_at = utcnow() - timedelta(days=31)
+        db.commit()
+    assert all(f.exists() for f in files)
+    housekeeping()
+    assert not any(f.exists() for f in files)

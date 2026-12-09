@@ -13,6 +13,7 @@ function NavItem({ to, icon: Icon, label, badge }: { to: string; icon: typeof Se
   return (
     <NavLink
       to={to}
+      end={to === '/'}
       className={({ isActive }) =>
         cn(
           'flex h-10 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
@@ -51,7 +52,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh">
-      <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar p-3">
+      <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar p-3 md:flex">
         <div className="mb-4 flex items-center gap-2 px-2 pt-1">
           <img src="/favicon.svg" alt="" className="size-7" />
           <span className="text-lg font-bold tracking-tight">Inventa</span>
@@ -82,8 +83,35 @@ export function AppShell() {
           </Button>
         </div>
       </aside>
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <Outlet />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Compact navigation for small screens; the web UI is made for the PC first. */}
+        <nav className="flex items-center gap-1 border-b bg-sidebar px-2 py-1.5 md:hidden" aria-label="Hauptnavigation">
+          <img src="/favicon.svg" alt="Inventa" className="mr-1 size-7" />
+          {[
+            { to: '/', icon: Search, label: 'Suche' },
+            { to: '/inbox', icon: Inbox, label: 'Inbox' },
+            { to: '/orte', icon: MapPin, label: 'Orte' },
+            { to: '/etiketten', icon: Tags, label: 'Etiketten' },
+            ...(me?.user.role === 'admin' ? [{ to: '/einstellungen', icon: Settings, label: 'Einstellungen' }] : []),
+          ].map(({ to, icon: Icon, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              aria-label={label}
+              className={({ isActive }) => cn('relative rounded-md p-2.5', isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground')}
+            >
+              <Icon className="size-5" />
+              {to === '/inbox' && !!inbox?.count && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+            </NavLink>
+          ))}
+          <Button variant="ghost" size="icon" className="ml-auto" onClick={logout} aria-label="Abmelden">
+            <LogOut className="size-4" />
+          </Button>
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Outlet />
+        </div>
       </div>
       <CommandSearch onOpenItem={setOpenItem} />
       <ItemDialog itemId={openItem} onClose={() => setOpenItem(null)} />

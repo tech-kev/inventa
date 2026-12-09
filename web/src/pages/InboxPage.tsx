@@ -151,7 +151,7 @@ export function InboxPage() {
                 onClick={() => setCursor(idx)}
                 onDoubleClick={() => setEditing(item.id)}
                 className={cn(
-                  'flex gap-4 rounded-lg border bg-card p-3 transition',
+                  'flex flex-col gap-3 rounded-lg border bg-card p-3 transition sm:flex-row sm:gap-4',
                   idx === cursor && 'ring-2 ring-primary',
                   selected.has(item.id) && 'bg-primary/5',
                 )}
@@ -169,7 +169,7 @@ export function InboxPage() {
                   aria-label="Auswählen"
                   className="mt-1"
                 />
-                <PhotoTile photoId={item.photos[0]?.id} alt={s?.name ?? 'Foto'} className="size-32 shrink-0 rounded-md" />
+                <PhotoTile photoId={item.photos[0]?.id} alt={s?.name ?? 'Foto'} className="aspect-[4/3] w-full shrink-0 rounded-md sm:aspect-auto sm:size-32" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   {item.user_note && <p className="text-sm text-muted-foreground">„{item.user_note}“</p>}
                   <div className="flex items-baseline gap-2">
@@ -185,7 +185,7 @@ export function InboxPage() {
                     {s && ` · Sicherheit ${Math.round(s.confidence * 100)} %`}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-col gap-2">
+                <div className="flex shrink-0 gap-2 sm:flex-col">
                   <Button size="sm" onClick={() => confirm.mutate({ item_ids: [item.id] })}>Bestätigen</Button>
                   <Button size="sm" variant="outline" onClick={() => setEditing(item.id)}>
                     <Pencil className="size-3.5" /> Bearbeiten

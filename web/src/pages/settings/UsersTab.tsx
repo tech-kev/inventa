@@ -70,10 +70,32 @@ function NewUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
   )
 }
 
+function PasswordDialog({ user, onClose, onSave }: { user: User | null; onClose: () => void; onSave: (pw: string) => void }) {
+  const [pw, setPw] = useState('')
+  return (
+    <Dialog open={!!user} onOpenChange={(o) => { if (!o) { setPw(''); onClose() } }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Passwort für {user?.display_name} setzen</DialogTitle>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onSave(pw); setPw('') }}>
+          <Field label="Neues Passwort (mind. 8 Zeichen)" htmlFor="pw-new" hint="Alle Sitzungen und Geräte dieses Benutzers werden abgemeldet.">
+            <Input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+          </Field>
+          <DialogFooter>
+            <Button type="submit" disabled={pw.length < 8}>Passwort setzen</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function UsersTab() {
   const qc = useQueryClient()
   const { data: me } = useMe()
   const [newOpen, setNewOpen] = useState(false)
+  const [pwUser, setPwUser] = useState<User | null>(null)
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/api/admin/users') })
   const devices = useQuery({ queryKey: ['devices'], queryFn: () => api.get<Device[]>('/api/admin/devices') })
   const patch = useMutation({
@@ -130,10 +152,7 @@ export function UsersTab() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => {
-                      const pw = prompt(`Neues Passwort für ${u.display_name} (mind. 8 Zeichen). Alle Sitzungen und Geräte werden abgemeldet.`)
-                      if (pw) patch.mutate({ id: u.id, body: { password: pw } })
-                    }}
+                    onClick={() => setPwUser(u)}
                   >
                     <KeyRound className="size-4" /> Passwort
                   </Button>
@@ -156,6 +175,7 @@ export function UsersTab() {
           <UserPlus className="size-4" /> Benutzer anlegen
         </Button>
         <NewUserDialog open={newOpen} onOpenChange={setNewOpen} />
+        <PasswordDialog user={pwUser} onClose={() => setPwUser(null)} onSave={(pw) => { if (pwUser) patch.mutate({ id: pwUser.id, body: { password: pw } }); setPwUser(null) }} />
       </Section>
 
       <Section title="Geräte" description="Angemeldete Apps. Abmelden macht das Geräte-Token sofort ungültig.">
