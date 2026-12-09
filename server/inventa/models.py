@@ -245,6 +245,16 @@ class ActivityLog(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
 
+class SyncOp(Base):
+    """Result of an applied push operation, so retries are idempotent."""
+
+    __tablename__ = "sync_ops"
+    op_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    device_id: Mapped[str | None] = mapped_column(String(36))
+    result: Mapped[object] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
 class SyncConflict(Base):
     """A losing version under last-write-wins."""
 
@@ -279,6 +289,7 @@ __all__ = [
     "AiImageToken",
     "ActivityLog",
     "SyncConflict",
+    "SyncOp",
     "utcnow",
     "new_id",
 ]

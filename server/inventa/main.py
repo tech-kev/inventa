@@ -14,7 +14,7 @@ from . import auth, config, events, migrate, security  # noqa: F401 - events reg
 from . import settings_store as st
 from .db import WriteSession, init_engine
 from .models import LocationType
-from .routers import admin, auth_routes, backups, items, labels, locations, photos, tags
+from .routers import admin, auth_routes, backups, items, labels, locations, photos, sync, tags
 from .worker import scheduler
 
 log = logging.getLogger("inventa")
@@ -56,9 +56,21 @@ def nightly_backup() -> None:
     backup.cleanup_tmp()
 
 
+def housekeeping() -> None:
+    from .db import WriteSession
+    from .models import AuthSession, utcnow
+    from .services import sync
+
+    with WriteSession() as db:
+        sync.prune_ops(db)
+        db.query(AuthSession).filter(AuthSession.expires_at < utcnow()).delete()
+        db.commit()
+
+
 def register_jobs() -> None:
     scheduler.add("device_seen", auth.flush_device_seen, interval_s=60)
     scheduler.add("backup", nightly_backup, interval_s=600, initial_delay_s=60)
+    scheduler.add("housekeeping", housekeeping, interval_s=6 * 3600, initial_delay_s=120)
 
 
 @asynccontextmanager
@@ -100,7 +112,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": config.VERSION}
 
-    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups):
+    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync):
         app.include_router(r.router)
 
     mount_spa(app)
