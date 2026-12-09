@@ -294,7 +294,9 @@ def conflicts(limit: int = Query(default=100, le=500), _: auth.Principal = Depen
 @router.get("/system")
 def system(_: auth.Principal = Depends(auth.admin), db: Session = Depends(get_db)):
     count = lambda model: db.scalar(select(func.count()).select_from(model).where(model.deleted_at.is_(None)))  # noqa: E731
-    db_size = config.db_path().stat().st_size if config.db_path().exists() else 0
+    db_size = sum(
+        f.stat().st_size for f in (config.db_path(), config.db_path().with_name("inventa.db-wal")) if f.exists()
+    )
     return {
         "version": config.VERSION,
         "counts": {"locations": count(Location), "items": count(Item), "photos": count(Photo),

@@ -1,5 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BackupSettings } from './settings/BackupSettings'
 import { GeneralTab } from './settings/GeneralTab'
+import { LabelsTab } from './settings/LabelsTab'
 import { NfcTab } from './settings/NfcTab'
 import { SystemTab } from './settings/SystemTab'
 import { TypesTab } from './settings/TypesTab'
@@ -25,10 +27,10 @@ export function SettingsPage() {
           <TabsContent value="allgemein" className="pt-4"><GeneralTab settings={settings} /></TabsContent>
           <TabsContent value="ki" className="pt-4"><p className="text-muted-foreground">Die KI-Einstellungen folgen mit der KI-Pipeline.</p></TabsContent>
           <TabsContent value="orte" className="pt-4"><TypesTab /></TabsContent>
-          <TabsContent value="etiketten" className="pt-4"><p className="text-muted-foreground">Etiketten-Vorlagen folgen.</p></TabsContent>
+          <TabsContent value="etiketten" className="pt-4"><LabelsTab settings={settings} /></TabsContent>
           <TabsContent value="nfc" className="pt-4"><NfcTab settings={settings} /></TabsContent>
           <TabsContent value="benutzer" className="pt-4"><UsersTab /></TabsContent>
-          <TabsContent value="system" className="pt-4"><SystemTab /></TabsContent>
+          <TabsContent value="system" className="pt-4"><SystemTab><BackupSettings settings={settings} /></SystemTab></TabsContent>
         </Tabs>
       )}
     </div>

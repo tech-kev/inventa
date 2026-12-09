@@ -11,8 +11,8 @@ import {
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, MapPin, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ItemGrid } from '@/components/ItemCard'
 import { ItemDialog } from '@/components/ItemDialog'
@@ -263,6 +263,13 @@ function LocationContent({ id, onOpenItem }: { id: string; onOpenItem: (item: It
 export function LocationsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('tag') === 'unbekannt') {
+      toast.error('Dieser Tag gehört zu keinem Ort.')
+      setParams({}, { replace: true })
+    }
+  }, [params, setParams])
   const { data: locations = [], isLoading } = useLocations()
   const move = useMove()
   const [dragging, setDragging] = useState<{ kind: 'item'; item: Item } | { kind: 'location'; location: Location } | null>(null)

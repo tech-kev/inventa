@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useMe } from '@/hooks/queries'
 import { api, ApiError } from '@/lib/api'
+import { LabelsPage } from '@/pages/LabelsPage'
 import { LocationsPage } from '@/pages/LocationsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { SearchPage } from '@/pages/SearchPage'
@@ -78,7 +79,7 @@ export default function App() {
                 <Route path="orte" element={<LocationsPage />} />
                 <Route path="orte/:id" element={<LocationsPage />} />
                 <Route path="inbox" element={<Placeholder text="Die Inbox folgt mit der KI-Pipeline." />} />
-                <Route path="etiketten" element={<Placeholder text="Etiketten folgen." />} />
+                <Route path="etiketten" element={<LabelsPage />} />
                 <Route path="einstellungen" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

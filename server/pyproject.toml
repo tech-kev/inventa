@@ -14,6 +14,7 @@ dependencies = [
     "reportlab>=5.1",
     "httpx>=0.29",
     "python-multipart>=0.0.34",
+    "svglib>=2.5",
 ]
 
 [project.optional-dependencies]
@@ -27,7 +28,7 @@ build-backend = "setuptools.build_meta"
 include = ["inventa*"]
 
 [tool.setuptools.package-data]
-inventa = ["alembic.ini", "migrations/*.py", "migrations/versions/*.py", "assets/*"]
+inventa = ["alembic.ini", "migrations/*.py", "migrations/versions/*.py", "assets/*", "assets/icons/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

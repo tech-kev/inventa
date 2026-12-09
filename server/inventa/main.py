@@ -14,7 +14,7 @@ from . import auth, config, events, migrate, security  # noqa: F401 - events reg
 from . import settings_store as st
 from .db import WriteSession, init_engine
 from .models import LocationType
-from .routers import admin, auth_routes, items, locations, photos
+from .routers import admin, auth_routes, backups, items, labels, locations, photos, tags
 from .worker import scheduler
 
 log = logging.getLogger("inventa")
@@ -38,8 +38,27 @@ def bootstrap() -> None:
     seed_defaults()
 
 
+def nightly_backup() -> None:
+    """Runs every few minutes; creates one backup per day at the configured hour."""
+    from datetime import datetime, timedelta
+
+    from .db import SessionLocal
+    from .services import backup
+
+    with SessionLocal() as db:
+        hour = int(st.get(db, "backup_hour"))
+        keep = int(st.get(db, "backup_keep"))
+    now = datetime.now().astimezone()
+    last = backup.last_backup_time()
+    if now.hour == hour and (last is None or now - last > timedelta(hours=20)):
+        backup.create_backup()
+        backup.prune(keep)
+    backup.cleanup_tmp()
+
+
 def register_jobs() -> None:
     scheduler.add("device_seen", auth.flush_device_seen, interval_s=60)
+    scheduler.add("backup", nightly_backup, interval_s=600, initial_delay_s=60)
 
 
 @asynccontextmanager
@@ -81,7 +100,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": config.VERSION}
 
-    for r in (auth_routes, locations, items, photos, admin):
+    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups):
         app.include_router(r.router)
 
     mount_spa(app)
