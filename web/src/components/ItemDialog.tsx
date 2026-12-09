@@ -30,20 +30,22 @@ import { cn } from '@/lib/utils'
 
 type Form = Pick<Item, 'name' | 'description' | 'category' | 'quantity' | 'user_note' | 'tags' | 'synonyms' | 'location_id'>
 
-function toForm(item: Item): Form {
+/** With `withSuggestion`, empty fields are prefilled from the AI suggestion. */
+function toForm(item: Item, withSuggestion = false): Form {
+  const s = withSuggestion ? item.suggestion : null
   return {
-    name: item.name,
-    description: item.description,
-    category: item.category,
+    name: item.name || s?.name || '',
+    description: item.description || s?.description || '',
+    category: item.category || s?.category || '',
     quantity: item.quantity,
     user_note: item.user_note,
-    tags: item.tags,
-    synonyms: item.synonyms,
+    tags: item.tags.length ? item.tags : (s?.tags ?? []),
+    synonyms: item.synonyms.length ? item.synonyms : (s?.synonyms ?? []),
     location_id: item.location_id,
   }
 }
 
-export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose: () => void }) {
+export function ItemDialog({ itemId, onClose, confirmMode = false }: { itemId: string | null; onClose: () => void; confirmMode?: boolean }) {
   const qc = useQueryClient()
   const { data: item } = useQuery({
     queryKey: ['item', itemId],
@@ -60,9 +62,10 @@ export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose
   const [showHistory, setShowHistory] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const suggested = item?.status === 'suggested'
   useEffect(() => {
-    if (item) setForm(toForm(item))
-  }, [item])
+    if (item) setForm(toForm(item, confirmMode))
+  }, [item, confirmMode])
   useEffect(() => {
     setPhotoIdx(0)
     setShowHistory(false)
@@ -75,10 +78,12 @@ export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose
     qc.invalidateQueries({ queryKey: ['locations'] })
     qc.invalidateQueries({ queryKey: ['recent'] })
     qc.invalidateQueries({ queryKey: ['search'] })
+    qc.invalidateQueries({ queryKey: ['inbox'] })
+    qc.invalidateQueries({ queryKey: ['inbox-count'] })
   }
 
   const save = useMutation({
-    mutationFn: (body: Partial<Form>) => api.patch<Item>(`/api/items/${itemId}`, body),
+    mutationFn: (body: Partial<Form> & { status?: string }) => api.patch<Item>(`/api/items/${itemId}`, body),
     onSuccess: () => {
       invalidate()
       toast.success('Gespeichert')
@@ -149,7 +154,7 @@ export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose
             className="grid gap-6 md:grid-cols-[1fr_1.1fr]"
             onSubmit={(e) => {
               e.preventDefault()
-              save.mutate(form)
+              save.mutate(confirmMode ? { ...form, status: 'confirmed' } : form)
             }}
           >
             <div className="space-y-2">
@@ -203,6 +208,16 @@ export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose
             </div>
 
             <div className="space-y-4">
+              {suggested && !confirmMode && item.suggestion && (
+                <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                  <span className="flex-1">
+                    KI-Vorschlag: <strong>{item.suggestion.name}</strong> ({Math.round(item.suggestion.confidence * 100)} %)
+                  </span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setForm(toForm(item, true))}>
+                    Übernehmen
+                  </Button>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="item-name">Name</Label>
                 <Input id="item-name" value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
@@ -290,8 +305,13 @@ export function ItemDialog({ itemId, onClose }: { itemId: string | null; onClose
               <Button type="button" variant="outline" onClick={onClose}>
                 Abbrechen
               </Button>
+              {suggested && !confirmMode && (
+                <Button type="button" variant="outline" disabled={save.isPending} onClick={() => form && save.mutate({ ...form, status: 'confirmed' })}>
+                  Speichern & bestätigen
+                </Button>
+              )}
               <Button type="submit" disabled={save.isPending}>
-                Speichern
+                {confirmMode ? 'Bestätigen' : 'Speichern'}
               </Button>
             </DialogFooter>
           </form>

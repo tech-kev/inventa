@@ -56,7 +56,7 @@ DEFAULTS: dict[str, Any] = {
     "max_upload_mb": 25,
     # AI
     "ai_enabled": True,
-    "ai_model": "google/gemini-2.5-flash",
+    "ai_model": "google/gemini-3.5-flash-lite",
     "ai_prompt": DEFAULT_AI_PROMPT,
     "ai_image_max_edge": 1024,
     "ai_image_quality": 80,

@@ -1,0 +1,224 @@
+import json
+import logging
+
+import pytest
+
+from inventa.services.ai import client, pipeline, schema
+
+KEY = "sk-or-v1-testkeytestkeytestkey9876"
+
+
+def entry(item_id, name="Hammer", conf=0.9, **kw):
+    return {"item_id": item_id, "name": name, "description": "Ein Hammer", "category": "Werkzeug",
+            "tags": ["Werkzeug", "hammer"], "synonyms": ["Fäustel"], "confidence": conf, **kw}
+
+
+# --- validation -----------------------------------------------------------------
+
+
+def test_validate_accepts_valid_and_requeues_missing():
+    content = json.dumps({"items": [entry("a"), entry("zzz")]})
+    valid, retry = schema.validate_response(content, ["a", "b"])
+    assert set(valid) == {"a"} and retry == ["b"]
+
+
+def test_validate_rejects_broken_entries():
+    bad = [
+        {"item_id": "a", "name": "", "description": "", "category": "", "tags": [], "synonyms": [], "confidence": 1},
+        {**entry("b"), "tags": "kein array"},
+        {**entry("c"), "confidence": "hoch"},
+        {**entry("d"), "confidence": True},
+    ]
+    valid, retry = schema.validate_response(json.dumps({"items": bad}), ["a", "b", "c", "d"])
+    assert valid == {} and retry == ["a", "b", "c", "d"]
+
+
+def test_validate_handles_garbage_and_fences():
+    assert schema.validate_response("das ist kein json", ["a"]) == ({}, ["a"])
+    assert schema.validate_response(None, ["a"]) == ({}, ["a"])
+    fenced = "```json\n" + json.dumps({"items": [entry("a", conf=1.7)]}) + "\n```"
+    valid, retry = schema.validate_response(fenced, ["a"])
+    assert valid["a"]["confidence"] == 1.0 and retry == []
+
+
+def test_validate_ignores_duplicates_and_cleans_tags():
+    content = {"items": [entry("a", name="Erster", tags=["X", "x", " y "]), entry("a", name="Zweiter")]}
+    valid, _ = schema.validate_response(content, ["a"])
+    assert valid["a"]["name"] == "Erster" and valid["a"]["tags"] == ["X", "y"]
+
+
+def test_schema_is_strict():
+    rf = schema.response_format()
+    assert rf["json_schema"]["strict"] is True
+    item = rf["json_schema"]["schema"]["properties"]["items"]["items"]
+    assert item["additionalProperties"] is False and set(item["required"]) == set(item["properties"])
+
+
+# --- pipeline -------------------------------------------------------------------
+
+
+@pytest.fixture()
+def ai_client(client, monkeypatch, jpeg):
+    """Admin client with key set and a fake OpenRouter."""
+    client.patch("/api/admin/settings", json={"openrouter_api_key": KEY,
+                                              "values": {"ai_trigger": "manual", "ai_images_per_request": 2}})
+    calls = []
+
+    def fake_chat(api_key, payload, referer=None):
+        calls.append(payload)
+        users = payload["messages"][1]["content"]
+        ids = [line.split(": ", 1)[1] for part in users if part["type"] == "text"
+               for line in part["text"].splitlines() if line.startswith("item_id: ")]
+        behaviour = fake_chat.behaviour
+        if behaviour == "error":
+            raise client_mod.AiError("OpenRouter 500: boom", 500)
+        items = [entry(i, name=f"Ding {i[-4:]}") for i in ids]
+        if behaviour == "drop_last":
+            items = items[:-1]
+        return {"model": payload["model"], "choices": [{"message": {"content": json.dumps({"items": items})}}],
+                "usage": {"cost": 0.0123, "prompt_tokens": 1000, "completion_tokens": 100}}
+
+    client_mod = client_mod_ref
+    fake_chat.behaviour = "ok"
+    monkeypatch.setattr(client_mod_ref, "chat", fake_chat)
+    client.fake = fake_chat
+    client.calls = calls
+    return client
+
+
+client_mod_ref = client
+
+
+def make_items(c, jpeg, n, note=""):
+    loc = c.post("/api/locations", json={"name": "Keller"}).json()
+    ids = []
+    for i in range(n):
+        item = c.post("/api/items", json={"location_id": loc["id"], "user_note": note}).json()
+        c.post(f"/api/items/{item['id']}/photos", files={"file": ("a.jpg", jpeg(), "image/jpeg")})
+        ids.append(item["id"])
+    return ids
+
+
+def test_direct_run_creates_suggestions(ai_client, jpeg):
+    ids = make_items(ai_client, jpeg, 3, note="Ladegerät für Bosch 18V Akku")
+    stats = pipeline.run_once(force=True)
+    assert stats["jobs"] == 2 and stats["suggested"] == 3  # 2 images per request
+    first = ai_client.calls[0]
+    texts = [p["text"] for p in first["messages"][1]["content"] if p["type"] == "text"]
+    assert any("Nutzer-Notiz: Ladegerät für Bosch 18V Akku" in t and "Ort: #001 Keller" in t for t in texts)
+    assert sum(1 for p in first["messages"][1]["content"] if p["type"] == "image_url") == 2
+    assert first["messages"][1]["content"][2]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert first["response_format"]["type"] == "json_schema"
+    assert first["messages"][0]["role"] == "system"
+    inbox = ai_client.get("/api/inbox").json()
+    assert {i["id"] for i in inbox} == set(ids)
+    assert inbox[0]["suggestion"]["tags"] == ["Werkzeug", "hammer"]
+    costs = ai_client.get("/api/admin/ai/costs").json()
+    assert costs["current_month_usd"] == pytest.approx(0.0246)
+
+
+def test_missing_entries_are_requeued_then_given_up(ai_client, jpeg):
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_max_attempts": 2, "ai_images_per_request": 8}})
+    ids = make_items(ai_client, jpeg, 2)
+    ai_client.fake.behaviour = "drop_last"
+    pipeline.run_once(force=True)
+    assert ai_client.get(f"/api/items/{ids[0]}").json()["status"] == "suggested"
+    assert ai_client.get(f"/api/items/{ids[1]}").json()["status"] == "ai_pending"
+    pipeline.run_once(force=True)  # second attempt fails again -> give up
+    assert ai_client.get(f"/api/items/{ids[1]}").json()["status"] == "new"
+    assert pipeline.run_once(force=True) == {"skipped": "nichts fällig"}
+
+
+def test_http_error_counts_as_attempt(ai_client, jpeg):
+    ids = make_items(ai_client, jpeg, 1)
+    ai_client.fake.behaviour = "error"
+    stats = pipeline.run_once(force=True)
+    assert stats["errors"]
+    jobs = ai_client.get("/api/admin/ai/jobs").json()
+    assert jobs[0]["status"] == "failed" and KEY not in json.dumps(jobs)
+    assert ai_client.get(f"/api/items/{ids[0]}").json()["status"] == "ai_pending"
+
+
+def test_budget_pauses_pipeline(ai_client, jpeg):
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_monthly_budget_usd": 0.01, "ai_images_per_request": 1}})
+    make_items(ai_client, jpeg, 3)
+    stats = pipeline.run_once(force=True)
+    assert stats["jobs"] == 1  # 0.0123 > 0.01 -> paused after the first request
+    s = ai_client.get("/api/inbox/stats").json()
+    assert s["paused"] and "Monatsbudget" in s["pause_reason"] and s["pending"] == 2
+    assert ai_client.post("/api/inbox/analyze").status_code == 409
+
+
+def test_no_key_pauses(client):
+    s = client.get("/api/inbox/stats").json()
+    assert s["paused"] and "API-Key" in s["pause_reason"]
+
+
+def test_auto_trigger_rules(ai_client, jpeg, data_dir):
+    from datetime import timedelta
+
+    from inventa.db import SessionLocal
+    from inventa.models import utcnow
+
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_trigger": "auto", "ai_trigger_count": 3,
+                                                            "ai_trigger_idle_minutes": 10}})
+    make_items(ai_client, jpeg, 2)
+    with SessionLocal() as db:
+        entries = pipeline.queue(db)
+        assert not pipeline.due(db, entries)  # 2 < 3 and just uploaded
+        assert pipeline.due(db, entries, now=utcnow() + timedelta(minutes=11))
+    make_items(ai_client, jpeg, 1)
+    with SessionLocal() as db:
+        assert pipeline.due(db, pipeline.queue(db))
+    assert pipeline.run_once()["suggested"] == 3
+
+
+def test_manual_mode_waits_for_button(ai_client, jpeg):
+    make_items(ai_client, jpeg, 1)
+    assert pipeline.run_once() == {"skipped": "nichts fällig"}
+    r = ai_client.post("/api/inbox/analyze").json()
+    assert r["queued"] == 1
+    assert pipeline.run_once()["suggested"] == 1
+
+
+def test_bulk_confirm_respects_threshold_and_user_fields(ai_client, jpeg):
+    ids = make_items(ai_client, jpeg, 2)
+    pipeline.run_once(force=True)
+    ai_client.patch(f"/api/items/{ids[0]}", json={"name": "Mein eigener Name"})
+    r = ai_client.post("/api/inbox/confirm", json={"item_ids": ids, "min_confidence": 0.85}).json()
+    assert set(r["confirmed"]) == set(ids)
+    a = ai_client.get(f"/api/items/{ids[0]}").json()
+    b = ai_client.get(f"/api/items/{ids[1]}").json()
+    assert a["name"] == "Mein eigener Name" and a["status"] == "confirmed" and a["tags"] == ["hammer", "Werkzeug"]
+    assert b["name"].startswith("Ding") and b["synonyms"] == ["Fäustel"]
+    # Confirmed items are now searchable by AI tags.
+    assert len(ai_client.get("/api/search", params={"q": "fäustel"}).json()["items"]) == 2
+
+
+def test_suggestions_reach_the_app_via_sync(ai_client, jpeg):
+    make_items(ai_client, jpeg, 1)
+    pipeline.run_once(force=True)
+    changes = ai_client.get("/api/sync/pull", params={"since": 0}).json()["changes"]
+    assert any(c["entity"] == "ai_suggestion" for c in changes)
+
+
+def test_api_key_never_logged(ai_client, jpeg, caplog):
+    caplog.set_level(logging.DEBUG)
+    make_items(ai_client, jpeg, 1)
+    pipeline.run_once(force=True)
+    assert KEY not in caplog.text
+    assert KEY not in ai_client.get("/api/admin/settings").text
+
+
+def test_models_endpoint_filters_vision_models(client, monkeypatch):
+    fake = [
+        {"id": "a/vision", "name": "Vision", "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
+         "pricing": {"prompt": "0.0000001", "completion": "0.0000004"}, "supported_parameters": ["structured_outputs"]},
+        {"id": "a/vision:batch", "architecture": {"input_modalities": ["image"], "output_modalities": ["text"]}, "pricing": {}},
+        {"id": "b/textonly", "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]}, "pricing": {}},
+        {"id": "c/imagegen", "architecture": {"input_modalities": ["image"], "output_modalities": ["image"]}, "pricing": {}},
+    ]
+    monkeypatch.setattr(client_mod_ref, "list_models", lambda force=False: fake)
+    models = client.get("/api/admin/ai/models").json()
+    assert [m["id"] for m in models] == ["a/vision"]
+    assert models[0]["batch"] is True and models[0]["prompt_per_mtok"] == pytest.approx(0.1)

@@ -56,6 +56,15 @@ class MoveIn(BaseModel):
 
 def _with_path(db: Session, items: list[Item]) -> list[dict]:
     out = items_with_photos(db, items)
+    pending = [i.id for i in items if i.status == "suggested"]
+    sugg: dict[str, AiSuggestion] = {}
+    if pending:
+        for s in db.scalars(select(AiSuggestion).where(AiSuggestion.item_id.in_(pending), AiSuggestion.deleted_at.is_(None))
+                            .order_by(AiSuggestion.created_at)):
+            sugg[s.item_id] = s
+    for d in out:
+        s = sugg.get(d["id"])
+        d["suggestion"] = suggestion_out(s) if s else None
     cache: dict[str, list] = {}
     for d in out:
         lid = d["location_id"]

@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useMe } from '@/hooks/queries'
 import { api, ApiError } from '@/lib/api'
+import { InboxPage } from '@/pages/InboxPage'
 import { LabelsPage } from '@/pages/LabelsPage'
 import { LocationsPage } from '@/pages/LocationsPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -60,10 +61,6 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
   return children
 }
 
-function Placeholder({ text }: { text: string }) {
-  return <div className="p-8 text-muted-foreground">{text}</div>
-}
-
 export default function App() {
   useDarkMode()
   return (
@@ -78,7 +75,7 @@ export default function App() {
                 <Route index element={<SearchPage />} />
                 <Route path="orte" element={<LocationsPage />} />
                 <Route path="orte/:id" element={<LocationsPage />} />
-                <Route path="inbox" element={<Placeholder text="Die Inbox folgt mit der KI-Pipeline." />} />
+                <Route path="inbox" element={<InboxPage />} />
                 <Route path="etiketten" element={<LabelsPage />} />
                 <Route path="einstellungen" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -14,7 +14,7 @@ from . import auth, config, events, migrate, security  # noqa: F401 - events reg
 from . import settings_store as st
 from .db import WriteSession, init_engine
 from .models import LocationType
-from .routers import admin, auth_routes, backups, items, labels, locations, photos, sync, tags
+from .routers import admin, ai, auth_routes, backups, items, labels, locations, photos, sync, tags
 from .worker import scheduler
 
 log = logging.getLogger("inventa")
@@ -67,10 +67,17 @@ def housekeeping() -> None:
         db.commit()
 
 
+def ai_tick() -> None:
+    from .services.ai import pipeline
+
+    pipeline.scheduler_tick()
+
+
 def register_jobs() -> None:
     scheduler.add("device_seen", auth.flush_device_seen, interval_s=60)
     scheduler.add("backup", nightly_backup, interval_s=600, initial_delay_s=60)
     scheduler.add("housekeeping", housekeeping, interval_s=6 * 3600, initial_delay_s=120)
+    scheduler.add("ai", ai_tick, interval_s=60, initial_delay_s=30)
 
 
 @asynccontextmanager
@@ -112,7 +119,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": config.VERSION}
 
-    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync):
+    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync, ai):
         app.include_router(r.router)
 
     mount_spa(app)

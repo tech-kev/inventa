@@ -1,7 +1,8 @@
 import type { Item, PathEntry } from './types'
 
-export function itemTitle(item: Pick<Item, 'name' | 'user_note' | 'status'>): string {
+export function itemTitle(item: Pick<Item, 'name' | 'user_note' | 'status'> & { suggestion?: Item['suggestion'] }): string {
   if (item.name) return item.name
+  if (item.suggestion?.name) return item.suggestion.name
   if (item.user_note) return item.user_note
   return item.status === 'ai_pending' ? 'Wird analysiert …' : 'Ohne Namen'
 }
