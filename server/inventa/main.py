@@ -64,6 +64,11 @@ def housekeeping() -> None:
     with WriteSession() as db:
         sync.prune_ops(db)
         db.query(AuthSession).filter(AuthSession.expires_at < utcnow()).delete()
+        from datetime import timedelta
+
+        from .models import AiImageToken
+
+        db.query(AiImageToken).filter(AiImageToken.expires_at < utcnow() - timedelta(days=7)).delete()
         db.commit()
 
 
@@ -121,6 +126,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
 
     for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync, ai):
         app.include_router(r.router)
+    app.include_router(ai.public)
 
     mount_spa(app)
     return app

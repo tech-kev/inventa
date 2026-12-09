@@ -20,6 +20,8 @@ interface InboxStats {
   pause_reason: string | null
   confirm_threshold: number
   batch: boolean
+  batch_active_items: number
+  batch_note: string | null
 }
 
 const usd = (n: number) => `${n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} $`
@@ -124,6 +126,10 @@ export function InboxPage() {
       {stats && stats.trigger === 'auto' && stats.pending > 0 && !stats.paused && (
         <p className="text-sm text-muted-foreground">{stats.pending} Gegenstände warten auf die automatische Analyse.</p>
       )}
+      {!!stats?.batch_active_items && (
+        <p className="text-sm text-muted-foreground">{stats.batch_active_items} Gegenstände werden gerade im Batch-Modus analysiert. Ergebnisse kommen verzögert.</p>
+      )}
+      {stats?.batch_note && <p className="text-sm text-muted-foreground">Hinweis: {stats.batch_note}</p>}
       <p className="text-xs text-muted-foreground">Tastatur: ↑/↓ wählen, Enter bestätigen, E bearbeiten, Leertaste markieren.</p>
 
       {!isLoading && items.length === 0 ? (

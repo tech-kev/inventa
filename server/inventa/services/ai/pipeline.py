@@ -79,8 +79,13 @@ def queue(db: Session) -> list[QueueEntry]:
         select(Item).where(Item.status == "ai_pending", Item.deleted_at.is_(None), Item.ai_attempts < max_attempts)
         .order_by(Item.created_at)
     ).all()
+    from .batch import active_item_ids
+
+    in_batch = active_item_ids(db)
     out = []
     for item in items:
+        if item.id in in_batch:
+            continue
         photo = db.scalars(
             select(Photo).where(Photo.item_id == item.id, Photo.deleted_at.is_(None), Photo.uploaded_at.is_not(None))
             .order_by(Photo.position, Photo.created_at).limit(1)

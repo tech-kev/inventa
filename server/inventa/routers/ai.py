@@ -7,6 +7,7 @@ import base64
 import time
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,11 +19,13 @@ from ..models import AiJob, AiSuggestion, Item, Photo
 from ..serializers import suggestion_out, ts
 from ..services import images
 from ..services import inventory as inv
+from ..services.ai import batch as batch_mod
 from ..services.ai import client, pipeline, schema
 from ..worker import scheduler
 from .items import _with_path
 
 router = APIRouter(prefix="/api", tags=["ai"])
+public = APIRouter(tags=["ai"])
 
 
 def latest_suggestions(db: Session, item_ids: list[str]) -> dict[str, AiSuggestion]:
@@ -63,6 +66,8 @@ def inbox_stats(_: auth.Principal = Depends(auth.current), db: Session = Depends
         "pause_reason": s.reason,
         "confirm_threshold": float(st.get(db, "ai_confirm_threshold")),
         "batch": bool(st.get(db, "ai_batch_enabled")),
+        "batch_active_items": len(batch_mod.active_item_ids(db)),
+        "batch_note": batch_mod.last_note() if st.get(db, "ai_batch_enabled") else None,
         "month_cost_usd": round(pipeline.month_cost(db), 4),
         "budget_usd": float(st.get(db, "ai_monthly_budget_usd")),
     }
@@ -215,3 +220,16 @@ async def test(file: UploadFile | None = File(default=None), _: auth.Principal =
         "completion_tokens": ct,
         "duration_s": round(time.monotonic() - t0, 1),
     }
+
+
+@public.get("/ai-img/{token}.jpg", include_in_schema=False)
+def ai_image(token: str, db: Session = Depends(get_db)):
+    """Signed, expiring URL for the AI version of one photo (batch mode). No login."""
+    row = batch_mod.resolve_token(db, token)
+    photo = db.get(Photo, row.photo_id) if row else None
+    rel = photo.ai_path if photo and photo.deleted_at is None else None
+    db.close()
+    if not rel or not images.abs_path(rel).exists():
+        raise HTTPException(404, "Nicht gefunden.")
+    return FileResponse(images.abs_path(rel), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
