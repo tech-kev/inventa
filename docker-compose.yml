@@ -1,4 +1,13 @@
 services:
+  # Docker creates a missing bind-mount directory as root; hand it to the app user.
+  init-permissions:
+    image: busybox:stable
+    user: "0:0"
+    command: ["sh", "-c", "chown ${PUID:-1000}:${PGID:-100} /data"]
+    restart: "no"
+    volumes:
+      - ${DATA_DIR:-/srv/mergerfs/maindrive/AppData/Inventa}:/data
+
   inventa:
     # Built from this repository on every (re)deploy. To use the published image
     # instead, replace "build" and "pull_policy" with: image: ghcr.io/tech-kev/inventa:latest
@@ -6,6 +15,9 @@ services:
     pull_policy: build
     container_name: inventa
     restart: unless-stopped
+    depends_on:
+      init-permissions:
+        condition: service_completed_successfully
     # UID/GID of the files in the data directory.
     user: "${PUID:-1000}:${PGID:-100}"
     environment:

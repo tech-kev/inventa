@@ -37,12 +37,7 @@ docker compose up -d
 
 Compose baut das Image bei jedem (Re-)Deploy aus dem Repo. Zusätzlich veröffentlicht die CI es unter `ghcr.io/tech-kev/inventa` (`latest`, bei Tags `vX.Y.Z` auch `X.Y.Z` und `X.Y`); wer das nutzen will, ersetzt in `docker-compose.yml` `build`/`pull_policy` durch `image: ghcr.io/tech-kev/inventa:latest`.
 
-Der Datenordner muss dem Container-Benutzer gehören:
-
-```bash
-mkdir -p /srv/mergerfs/maindrive/AppData/Inventa
-chown 1000:100 /srv/mergerfs/maindrive/AppData/Inventa
-```
+Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-permissions`) übergibt ihn vor dem Start an `PUID:PGID`.
 
 ### Hinter Nginx Proxy Manager und Cloudflare
 
