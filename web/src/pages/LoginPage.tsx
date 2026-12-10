@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Package } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -28,31 +29,31 @@ export function LoginPage() {
     },
   })
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
+    <div className="flex min-h-dvh items-center justify-center bg-background p-4">
+      <Card className="w-full max-w-sm gap-6 px-2 py-8">
         <CardHeader className="text-center">
-          <img src="/favicon.svg" alt="" className="mx-auto mb-2 size-12" />
-          <CardTitle className="text-2xl">Inventa</CardTitle>
+          <span className="mx-auto mb-2 flex size-12 items-center justify-center rounded-[14px] bg-primary text-primary-foreground"><Package className="size-6" aria-hidden /></span>
+          <CardTitle className="text-[28px] font-extrabold tracking-[-0.4px]">Inventa</CardTitle>
           <CardDescription>Bitte melde dich an.</CardDescription>
         </CardHeader>
         <CardContent>
           <form
-            className="space-y-4"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault()
               login.mutate()
             }}
           >
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="username">Benutzername</Label>
               <Input id="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus required />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="password">Passwort</Label>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </div>
-            {login.error && <p role="alert" className="text-sm text-destructive">{errorMessage(login.error)}</p>}
-            <Button type="submit" className="w-full" size="lg" disabled={login.isPending}>
+            {login.error && <p role="alert" className="rounded-[12px] bg-danger-soft px-3 py-2 text-sm text-danger">{errorMessage(login.error)}</p>}
+            <Button type="submit" className="w-full rounded-full shadow-primary" size="lg" disabled={login.isPending}>
               Anmelden
             </Button>
           </form>
