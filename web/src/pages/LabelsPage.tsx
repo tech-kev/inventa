@@ -107,7 +107,7 @@ export function LabelsPage() {
       <div className="flex flex-wrap items-start gap-5">
         <Card className="max-w-full flex-[1_1_300px] overflow-hidden md:max-w-[400px]">
           <div className="flex flex-col gap-3 border-b border-divider p-4">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="flex-1 text-base font-bold whitespace-nowrap" aria-live="polite">{plural(selected.size, 'Ort ausgewählt', 'Orte ausgewählt')}</span>
               <Button variant="tonal" size="xs" className="rounded-full" onClick={() => setSelected(new Set(locations.filter((l) => !l.nfc_uid).map((l) => l.id)))}>
                 Alle ohne Tag
