@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Inventa Web</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;background:#F4F6F7;color:#12181C;font-family:Inter,system-ui,sans-serif;font-size:14px;position:relative">
+
+<!-- ===================== Seitenleiste ===================== -->
+<aside style="flex:1 0 248px;box-sizing:border-box;background:#fff;border-right:1px solid #E3E8EA;padding:20px 16px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;align-items:center;gap:10px;padding:0 4px">
+<span style="width:36px;height:36px;border-radius:10px;background:#0E7490;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.pkg}}"></path></svg></span>
+<span style="font-size:20px;font-weight:800;letter-spacing:-0.4px">Inventa</span>
+</div>
+<button onClick="{{goSearch}}" style="height:40px;border:1px solid #DCE2E5;border-radius:12px;background:#F4F6F7;color:#5B6770;font:inherit;font-size:14px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.search}}"></path></svg>
+<span style="flex:1;text-align:left">Schnellsuche</span>
+<span style="font-size:12px;border:1px solid #CBD3D7;border-radius:6px;padding:0 6px;background:#fff">Strg K</span>
+</button>
+<nav aria-label="Hauptnavigation" style="display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
+<button onClick="{{n.go}}" style="height:44px;border:0;border-radius:12px;background:{{n.bg}};color:{{n.ink}};font:inherit;font-size:14px;font-weight:{{n.w}};display:flex;align-items:center;gap:12px;padding:0 12px;cursor:pointer;text-align:left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.icon}}"></path></svg>
+<span style="flex:1">{{n.label}}</span>
+<sc-if value="{{n.badge}}" hint-placeholder-val="{{false}}"><span style="min-width:24px;height:22px;border-radius:11px;background:#0E7490;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px;box-sizing:border-box">{{n.badge}}</span></sc-if>
+</button>
+</sc-for>
+</nav>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:12px">
+<div style="background:#F0F8FA;border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;color:#0B4F61">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.cloud}}"></path></svg>
+<span style="display:flex;flex-direction:column"><span style="font-size:12px;font-weight:700">2 Geräte synchron</span><span style="font-size:12px;color:#3D4850">Letzter Abgleich vor 2 Min.</span></span>
+</div>
+<div style="display:flex;align-items:center;gap:10px;border-top:1px solid #E3E8EA;padding:12px 4px 0">
+<span style="width:36px;height:36px;border-radius:18px;background:#12181C;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">K</span>
+<span style="flex:1;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">Kevin</span><span style="font-size:12px;color:#5B6770">Administrator</span></span>
+<button aria-label="Abmelden" style="width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.logout}}"></path></svg></button>
+</div>
+</div>
+</aside>
+
+<main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:32px 40px 48px">
+<div style="max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:24px">
+
+<!-- ===================== SUCHE ===================== -->
+<sc-if value="{{pSearch}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-0.4px">Suche</h1>
+<span style="font-size:14px;color:#5B6770">Durchsucht Namen, Beschreibungen, Tags, Synonyme, Notizen und Ortspfade.</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<label style="flex:1 1 420px;height:56px;display:flex;align-items:center;gap:12px;padding:0 12px 0 20px;background:#fff;border-radius:28px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05);color:#5B6770">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.search}}"></path></svg>
+<input aria-label="Suche" placeholder="Was suchst du?" value="{{query}}" onChange="{{onQuery}}" style="border:0;outline:0;flex:1;min-width:0;font:inherit;font-size:16px;background:transparent;color:#12181C">
+<sc-if value="{{hasQuery}}" hint-placeholder-val="{{false}}"><button aria-label="Suche leeren" onClick="{{clearQuery}}" style="width:36px;height:36px;border:0;border-radius:18px;background:#EEF1F2;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.x}}"></path></svg></button></sc-if>
+</label>
+<button onClick="{{toggleFilter}}" style="height:56px;padding:0 20px;border:0;border-radius:28px;background:{{filterBg}};color:{{filterInk}};font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.sliders}}"></path></svg>{{filterLabel}}</button>
+</div>
+<sc-if value="{{filterPanel}}" hint-placeholder-val="{{false}}">
+<div style="background:#fff;border-radius:20px;padding:20px 24px;display:grid;grid-template-columns:repeat(auto-fit, minmax(min(240px, 100%), 1fr));gap:20px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<sc-for list="{{fGroups}}" as="g" hint-placeholder-count="4">
+<div style="display:flex;flex-direction:column;gap:8px">
+<span style="font-size:12px;font-weight:700;color:#3D4850;text-transform:uppercase;letter-spacing:.6px">{{g.title}}</span>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{g.chips}}" as="ch" hint-placeholder-count="3">
+<button onClick="{{ch.pick}}" style="height:34px;padding:0 12px;border-radius:17px;border:1px solid {{ch.bd}};background:{{ch.bg}};color:{{ch.ink}};font:inherit;font-size:14px;font-weight:500;display:flex;align-items:center;gap:6px;cursor:pointer"><sc-if value="{{ch.on}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.check}}"></path></svg></sc-if>{{ch.label}}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{hasActive}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<sc-for list="{{activeChips}}" as="a" hint-placeholder-count="2">
+<button onClick="{{a.remove}}" aria-label="Filter entfernen" style="height:32px;padding:0 8px 0 12px;border:0;border-radius:16px;background:#CFEAF1;color:#0B4F61;font:inherit;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer">{{a.label}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.x}}"></path></svg></button>
+</sc-for>
+<button onClick="{{resetFilter}}" style="height:32px;padding:0 8px;border:0;background:transparent;color:#0E7490;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Alle Filter entfernen</button>
+</div>
+</sc-if>
+
+<sc-if value="{{showResults}}" hint-placeholder-val="{{false}}">
+<div style="background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="padding:16px 20px;border-bottom:1px solid #EEF1F2;display:flex;align-items:center;gap:8px"><span style="font-size:16px;font-weight:700">{{resultCount}}</span></div>
+<sc-for list="{{results}}" as="r" hint-placeholder-count="4">
+<button onClick="{{r.open}}" style="width:100%;display:flex;align-items:center;gap:16px;padding:12px 20px;border:0;border-bottom:1px solid #EEF1F2;background:#fff;text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="position:relative;width:56px;height:56px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:{{r.tint}};color:{{r.ink}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"></path></svg></span>
+<span style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px">
+<span style="font-size:16px;font-weight:600;font-style:{{r.fs}}">{{r.title}}</span>
+<span style="font-size:14px;color:#5B6770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.desc}}</span>
+</span>
+<span style="flex:0 1 280px;min-width:0;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:{{r.locInk}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="width:8px;height:8px;flex:none;border-radius:4px;background:{{r.locInk}}"></span>{{r.path}}</span>
+<span style="flex:0 0 72px;font-size:14px;color:#5B6770;text-align:right">{{r.qtyLabel}}</span>
+<span style="flex:0 0 120px;display:flex;justify-content:flex-end"><span style="height:24px;padding:0 8px;border-radius:12px;background:{{r.stBg}};color:{{r.stInk}};font-size:12px;font-weight:600;display:flex;align-items:center">{{r.stLabel}}</span></span>
+</button>
+</sc-for>
+<sc-if value="{{noResults}}" hint-placeholder-val="{{false}}"><p style="margin:0;padding:40px 20px;text-align:center;font-size:14px;color:#5B6770">Nichts gefunden. Versuch einen Teil des Wortes oder lockere die Filter.</p></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{showStart}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:32px">
+<sc-if value="{{inboxCount}}" hint-placeholder-val="{{true}}">
+<div style="background:#12181C;color:#fff;border-radius:20px;padding:20px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+<span style="width:48px;height:48px;border-radius:14px;background:rgba(103,232,249,.16);color:#67E8F9;display:flex;align-items:center;justify-content:center;flex:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.spark}}"></path></svg></span>
+<span style="flex:1 1 300px;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:700">{{teaserTitle}}</span><span style="font-size:14px;color:rgba(255,255,255,.72)">{{teaserSub}}</span></span>
+<button onClick="{{goInbox}}" style="height:44px;padding:0 20px;border:0;border-radius:22px;background:#fff;color:#12181C;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer">Zur Inbox<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.arrowR}}"></path></svg></button>
+</div>
+</sc-if>
+<section style="display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;align-items:center"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Meine Orte</h2><button onClick="{{goOrte}}" style="height:32px;border:0;background:transparent;color:#0E7490;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Alle Orte</button></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(min(260px, 100%), 1fr));gap:16px">
+<sc-for list="{{rootCards}}" as="c" hint-placeholder-count="3">
+<button onClick="{{c.open}}" style="display:flex;align-items:center;gap:16px;padding:16px;background:#fff;border:0;border-radius:20px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05);text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="width:48px;height:48px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;background:{{c.tint}};color:{{c.color}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.icon}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:600">{{c.name}}</span><span style="font-size:14px;color:#5B6770">{{c.meta}}</span></span>
+<span style="color:#5B6770;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.chevR}}"></path></svg></span>
+</button>
+</sc-for>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font-size:16px;font-weight:700">Zuletzt erfasst</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(min(160px, 100%), 1fr));gap:16px">
+<sc-for list="{{recent}}" as="t" hint-placeholder-count="6">
+<button onClick="{{t.open}}" style="display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:transparent;text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="position:relative;aspect-ratio:1;border-radius:16px;background:{{t.tint}};color:{{t.ink}};display:flex;align-items:center;justify-content:center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+<sc-if value="{{t.ai}}" hint-placeholder-val="{{false}}"><span aria-label="KI-Vorschlag offen" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:14px;background:#0E7490;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.spark}}"></path></svg></span></sc-if>
+</span>
+<span style="display:flex;flex-direction:column;gap:2px;padding:0 4px"><span style="font-size:14px;font-weight:600;font-style:{{t.fs}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.title}}</span><span style="font-size:12px;color:#5B6770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.path}}</span></span>
+</button>
+</sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- ===================== INBOX ===================== -->
+<sc-if value="{{pInbox}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+<div style="flex:1 1 300px;display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-0.4px">Inbox</h1>
+<span style="font-size:14px;color:#5B6770">{{inboxSub}}</span>
+</div>
+<sc-if value="{{hasMarked}}" hint-placeholder-val="{{false}}"><button onClick="{{confirmMarked}}" style="height:44px;padding:0 18px;border:0;border-radius:22px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.checks}}"></path></svg>{{markedLabel}}</button></sc-if>
+<sc-if value="{{hasHigh}}" hint-placeholder-val="{{true}}"><button onClick="{{confirmHigh}}" style="height:44px;padding:0 18px;border:1px solid #CBD3D7;border-radius:22px;background:#fff;color:#12181C;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.checks}}"></path></svg>{{highLabel}}</button></sc-if>
+</div>
+
+<sc-if value="{{inboxEmpty}}" hint-placeholder-val="{{false}}">
+<div style="background:#fff;border-radius:24px;padding:64px 24px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<span style="width:80px;height:80px;border-radius:40px;background:#0E7490;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 12px rgba(14,116,144,.1)"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.check}}"></path></svg></span>
+<h2 style="margin:8px 0 0;font-size:28px;font-weight:700">Alles erledigt</h2>
+<p style="margin:0;font-size:14px;color:#5B6770">Neue Vorschläge erscheinen hier, sobald die App Fotos hochgeladen hat und die KI sie analysiert hat.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{hasInbox}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:1 1 300px;max-width:400px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="padding:12px 16px;border-bottom:1px solid #EEF1F2;display:flex;align-items:center;gap:10px">
+<input type="checkbox" aria-label="Alle markieren" checked="{{allChecked}}" onChange="{{toggleAll}}" style="width:18px;height:18px;margin:0;accent-color:#0E7490">
+<span style="font-size:14px;font-weight:600;flex:1">{{listLabel}}</span>
+<span style="font-size:12px;color:#5B6770">Sicherheit</span>
+</div>
+<sc-for list="{{inboxList}}" as="s" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid #EEF1F2;background:{{s.bg}};box-shadow:inset 3px 0 0 {{s.bar}}">
+<input type="checkbox" aria-label="Markieren" checked="{{s.checked}}" onChange="{{s.check}}" style="width:18px;height:18px;margin:0;accent-color:#0E7490">
+<button onClick="{{s.pick}}" style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="width:48px;height:48px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;background:{{s.tint}};color:{{s.ink}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{s.icon}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.title}}</span><span style="font-size:12px;color:#5B6770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.path}}</span></span>
+<span style="flex:none;width:52px;display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span style="font-size:12px;font-weight:700;color:{{s.confInk}}">{{s.conf}}</span><span style="width:52px;height:4px;border-radius:2px;background:#EEF1F2;overflow:hidden;display:flex"><span style="width:{{s.confW}};background:{{s.confInk}}"></span></span></span>
+</button>
+</div>
+</sc-for>
+<p style="margin:0;padding:12px 16px;font-size:12px;line-height:18px;color:#5B6770">Tastatur: ↑/↓ wählen · Enter bestätigen · E bearbeiten · Leertaste markieren</p>
+</div>
+
+<div style="flex:999 1 520px;min-width:0;background:#fff;border-radius:24px;padding:24px;display:flex;flex-wrap:wrap;gap:24px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="flex:1 1 260px;display:flex;flex-direction:column;gap:12px">
+<div style="position:relative;aspect-ratio:3 / 4;border-radius:16px;background:{{cur.tint}};color:{{cur.ink}};display:flex;align-items:center;justify-content:center"><svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{cur.icon}}"></path></svg><span style="position:absolute;right:12px;bottom:12px;height:28px;padding:0 10px;border-radius:14px;background:rgba(18,24,28,.78);color:#fff;font-size:12px;font-weight:600;line-height:28px">Foto 1 / {{cur.photos}}</span></div>
+<div style="background:#F4F6F7;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:600;color:#3D4850">Notiz beim Erfassen</span><span style="font-size:14px;line-height:20px;font-style:{{cur.noteFs}};color:{{cur.noteInk}}">{{cur.note}}</span></div>
+</div>
+<div style="flex:999 1 300px;min-width:0;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<span style="height:28px;padding:0 10px;border-radius:14px;background:{{cur.confBg}};color:{{cur.confInk}};font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.spark}}"></path></svg>{{cur.confLabel}}</span>
+<button onClick="{{cur.openLoc}}" style="height:28px;padding:0 10px;border:0;border-radius:14px;background:#EEF1F2;color:#3D4850;font:inherit;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><span style="width:8px;height:8px;border-radius:4px;background:{{cur.locInk}}"></span>{{cur.path}}</button>
+</div>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Name</span><input value="{{cur.name}}" onChange="{{cur.onName}}" style="height:48px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;font-weight:600;color:#12181C;outline:0"></label>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<label style="flex:1 1 180px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Kategorie</span><select value="{{cur.cat}}" onChange="{{cur.onCat}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 10px;font:inherit;font-size:14px;color:#12181C;background:#fff"><sc-for list="{{catOpts}}" as="o" hint-placeholder-count="5"><option value="{{o}}">{{o}}</option></sc-for></select></label>
+<label style="flex:0 1 120px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Menge</span><input value="{{cur.qty}}" onChange="{{cur.onQty}}" inputMode="numeric" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;color:#12181C;outline:0"></label>
+</div>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Beschreibung</span><textarea value="{{cur.desc}}" onChange="{{cur.onDesc}}" rows="3" style="box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:10px 14px;font:inherit;font-size:14px;line-height:20px;color:#12181C;outline:0;resize:vertical"></textarea></label>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span style="font-size:12px;font-weight:600;color:#3D4850">Tags</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{cur.tags}}" as="t" hint-placeholder-count="4"><span style="height:30px;padding:0 4px 0 12px;border-radius:15px;background:#EEF1F2;font-size:14px;display:flex;align-items:center;gap:2px">{{t.t}}<button aria-label="Tag entfernen" onClick="{{t.remove}}" style="width:24px;height:24px;border:0;border-radius:12px;background:transparent;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.x}}"></path></svg></button></span></sc-for>
+<button style="height:30px;padding:0 12px;border:1px dashed #A9B5BB;border-radius:15px;background:transparent;color:#3D4850;font:inherit;font-size:14px;cursor:pointer">+ Tag</button>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<span style="font-size:12px;font-weight:600;color:#3D4850">Synonyme (für die Suche)</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{cur.syns}}" as="t" hint-placeholder-count="2"><span style="height:30px;padding:0 12px;border-radius:15px;border:1px solid #DCE2E5;font-size:14px;color:#3D4850;display:flex;align-items:center">{{t.t}}</span></sc-for></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #EEF1F2">
+<button onClick="{{confirmCur}}" style="flex:1 1 200px;height:48px;border:0;border-radius:14px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px rgba(14,116,144,.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.check}}"></path></svg>Bestätigen<span style="font-size:12px;opacity:.75;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:0 6px">Enter</span></button>
+<button onClick="{{skipCur}}" style="height:48px;padding:0 18px;border:0;border-radius:14px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Überspringen</button>
+<button onClick="{{reanalyze}}" style="height:48px;padding:0 18px;border:1px solid #CBD3D7;border-radius:14px;background:#fff;color:#12181C;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.refresh}}"></path></svg>Neu analysieren</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- ===================== ORTE ===================== -->
+<sc-if value="{{pOrte}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:1 1 280px;max-width:340px;background:#fff;border-radius:20px;padding:16px 8px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;align-items:center;gap:8px;padding:0 8px"><h1 style="margin:0;font-size:20px;font-weight:700;flex:1">Orte</h1><button style="height:36px;padding:0 12px;border:0;border-radius:18px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.plus}}"></path></svg>Neuer Ort</button></div>
+<label style="margin:4px 8px;height:40px;border:1px solid #DCE2E5;border-radius:12px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#5B6770"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.search}}"></path></svg><input aria-label="Orte filtern" placeholder="Orte filtern …" value="{{treeFilter}}" onChange="{{onTreeFilter}}" style="border:0;outline:0;flex:1;min-width:0;font:inherit;font-size:14px;color:#12181C;background:transparent"></label>
+<div role="tree" aria-label="Ortsbaum" style="display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{treeRows}}" as="t" hint-placeholder-count="8">
+<div style="display:flex;align-items:center;gap:4px;height:40px;border-radius:10px;padding:0 8px 0 {{t.pad}};background:{{t.bg}}">
+<sc-if value="{{t.hasKids}}" hint-placeholder-val="{{true}}"><button aria-label="Auf- oder zuklappen" onClick="{{t.toggle}}" style="width:24px;height:24px;flex:none;border:0;border-radius:6px;background:transparent;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.chev}}"></path></svg></button></sc-if>
+<sc-if value="{{t.leaf}}" hint-placeholder-val="{{false}}"><span style="width:24px;flex:none"></span></sc-if>
+<button onClick="{{t.select}}" style="flex:1;min-width:0;height:40px;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="width:28px;height:28px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:{{t.tint}};color:{{t.color}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg></span>
+<sc-if value="{{t.hasNum}}" hint-placeholder-val="{{true}}"><span style="font-size:14px;font-weight:800;color:{{t.color}}">{{t.num}}</span></sc-if>
+<span style="flex:1;min-width:0;font-size:14px;font-weight:{{t.w}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.name}}</span>
+<span style="font-size:12px;color:#5B6770">{{t.count}}</span>
+</button>
+<span aria-hidden="true" style="color:#A9B5BB;display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{ic.grip}}"></path></svg></span>
+</div>
+</sc-for>
+</div>
+<p style="margin:4px 8px 0;font-size:12px;color:#5B6770">Orte und Gegenstände per Drag &amp; Drop verschieben.</p>
+</div>
+
+<div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<nav aria-label="Pfad" style="display:flex;flex-wrap:wrap;align-items:center;gap:2px">
+<sc-for list="{{ocCrumbs}}" as="b" hint-placeholder-count="3">
+<sc-if value="{{b.sep}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="color:#5B6770">›</span></sc-if>
+<button onClick="{{b.open}}" style="height:32px;padding:0 6px;border:0;background:transparent;color:#0E7490;font:inherit;font-size:14px;font-weight:600;cursor:pointer">{{b.label}}</button>
+</sc-for>
+</nav>
+<div style="background:#fff;border-radius:24px;padding:24px;display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="flex:1 1 320px;display:flex;align-items:center;gap:20px">
+<span style="width:72px;height:72px;border-radius:20px;flex:none;display:flex;align-items:center;justify-content:center;background:{{oc.tint}};color:{{oc.color}}"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{oc.icon}}"></path></svg></span>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><sc-if value="{{oc.hasNum}}" hint-placeholder-val="{{true}}"><span style="font-size:40px;line-height:44px;font-weight:800;letter-spacing:-1px;color:{{oc.color}}">{{oc.num}}</span></sc-if><span style="font-size:28px;line-height:34px;font-weight:700">{{oc.name}}</span></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<span style="height:26px;padding:0 10px;border-radius:13px;background:#EEF1F2;color:#3D4850;font-size:12px;font-weight:600;display:flex;align-items:center">{{oc.typeName}}</span>
+<span style="height:26px;padding:0 10px;border-radius:13px;background:{{oc.tagBg}};color:{{oc.tagInk}};font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.nfc}}"></path></svg>{{oc.tagLabel}}</span>
+<span style="height:26px;padding:0 10px;border-radius:13px;background:#EEF1F2;color:#3D4850;font-size:12px;font-weight:600;display:flex;align-items:center">{{oc.countLabel}}</span>
+</div>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<button style="height:44px;padding:0 16px;border:0;border-radius:14px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.upload}}"></path></svg>Fotos hochladen</button>
+<button style="height:44px;padding:0 14px;border:0;border-radius:14px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.plus}}"></path></svg>Unterort</button>
+<button onClick="{{printThis}}" style="height:44px;padding:0 14px;border:0;border-radius:14px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.tag}}"></path></svg>Etikett</button>
+<button aria-label="Weitere Aktionen" style="width:44px;height:44px;border:1px solid #DCE2E5;border-radius:14px;background:#fff;color:#12181C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.more}}"></path></svg></button>
+</div>
+</div>
+<sc-if value="{{hasOcKids}}" hint-placeholder-val="{{false}}">
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:16px;font-weight:700">Unterorte</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(min(240px, 100%), 1fr));gap:12px">
+<sc-for list="{{ocKids}}" as="c" hint-placeholder-count="3">
+<button onClick="{{c.open}}" style="display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border:0;border-radius:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05);text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:{{c.tint}};color:{{c.color}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.icon}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="display:flex;gap:6px;align-items:baseline"><sc-if value="{{c.hasNum}}" hint-placeholder-val="{{true}}"><span style="font-size:14px;font-weight:800;color:{{c.color}}">{{c.num}}</span></sc-if><span style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.name}}</span></span><span style="font-size:12px;color:#5B6770">{{c.meta}}</span></span>
+</button>
+</sc-for>
+</div>
+</section>
+</sc-if>
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Gegenstände</h2><span style="font-size:12px;color:#5B6770">Gegenstand auf einen Ort im Baum ziehen = verschieben</span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(min(168px, 100%), 1fr));gap:16px">
+<sc-for list="{{ocItems}}" as="t" hint-placeholder-count="6">
+<button onClick="{{t.open}}" style="display:flex;flex-direction:column;gap:0;padding:0;border:0;border-radius:16px;background:#fff;overflow:hidden;text-align:left;font:inherit;color:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<span style="position:relative;aspect-ratio:1;background:{{t.tint}};color:{{t.ink}};display:flex;align-items:center;justify-content:center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+<sc-if value="{{t.ai}}" hint-placeholder-val="{{false}}"><span aria-label="KI-Vorschlag offen" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:14px;background:#0E7490;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.spark}}"></path></svg></span></sc-if>
+<sc-if value="{{t.multi}}" hint-placeholder-val="{{false}}"><span style="position:absolute;left:8px;bottom:8px;padding:0 8px;border-radius:10px;background:rgba(18,24,28,.8);color:#fff;font-size:12px;font-weight:700;line-height:22px">{{t.qty}}×</span></sc-if>
+</span>
+<span style="display:flex;flex-direction:column;gap:2px;padding:10px 12px 12px"><span style="font-size:14px;font-weight:600;font-style:{{t.fs}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.title}}</span><span style="font-size:12px;color:#5B6770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.cat}}</span></span>
+</button>
+</sc-for>
+<div style="min-height:160px;border:2px dashed #A9B5BB;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;color:#5B6770">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.upload}}"></path></svg>
+<span style="font-size:12px;line-height:16px">Fotos hierher ziehen: ein Foto = ein Gegenstand</span>
+</div>
+</div>
+</section>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== ETIKETTEN ===================== -->
+<sc-if value="{{pLabels}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+<div style="flex:1 1 300px;display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-0.4px">Etiketten</h1><span style="font-size:14px;color:#5B6770">QR-Etiketten für Orte drucken. Jeder Code öffnet den Ort in der App.</span></div>
+<button onClick="{{makePdf}}" style="height:48px;padding:0 20px;border:0;border-radius:24px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px rgba(14,116,144,.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.printer}}"></path></svg>{{pdfLabel}}</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:1 1 300px;max-width:400px;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #EEF1F2">
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:16px;font-weight:700;flex:1">{{lblCount}}</span><button onClick="{{selUntagged}}" style="height:32px;padding:0 10px;border:0;border-radius:16px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Alle ohne Tag</button><button onClick="{{selNone}}" style="height:32px;padding:0 8px;border:0;background:transparent;color:#0E7490;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Keine</button></div>
+</div>
+<sc-for list="{{lblRows}}" as="l" hint-placeholder-count="8">
+<label style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #EEF1F2;cursor:pointer">
+<input type="checkbox" checked="{{l.checked}}" onChange="{{l.toggle}}" style="width:18px;height:18px;margin:0;accent-color:#0E7490">
+<span style="width:28px;height:28px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;background:{{l.tint}};color:{{l.color}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{l.icon}}"></path></svg></span>
+<span style="font-size:14px;font-weight:800;color:{{l.color}}">{{l.num}}</span>
+<span style="flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{l.name}}</span>
+<span style="height:22px;padding:0 8px;border-radius:11px;background:{{l.tagBg}};color:{{l.tagInk}};font-size:12px;font-weight:600;display:flex;align-items:center">{{l.tagLabel}}</span>
+</label>
+</sc-for>
+</div>
+
+<div style="flex:999 1 480px;min-width:0;background:#fff;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:20px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end">
+<label style="flex:1 1 240px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Bogen</span><select style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 10px;font:inherit;font-size:14px;color:#12181C;background:#fff"><option>A4, 70 × 37 mm (3 × 8)</option><option>A4, 70 × 36 mm (3 × 8)</option><option>Eigene Maße</option></select></label>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Start bei Etikett</span><div style="display:flex;align-items:center;gap:8px"><button aria-label="Früher starten" onClick="{{decStart}}" style="width:44px;height:44px;border:0;border-radius:22px;background:#EEF1F2;color:#12181C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.minus}}"></path></svg></button><span style="min-width:32px;text-align:center;font-size:20px;font-weight:700">{{startSlot}}</span><button aria-label="Später starten" onClick="{{incStart}}" style="width:44px;height:44px;border:0;border-radius:22px;background:#EEF1F2;color:#12181C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.plus}}"></path></svg></button></div></div>
+</div>
+<span style="font-size:12px;color:#5B6770">Bereits benutzte Felder eines angefangenen Bogens überspringst du mit „Start bei Etikett“.</span>
+<div style="background:#E9EDEF;border-radius:16px;padding:24px;display:flex;justify-content:center">
+<div style="width:100%;max-width:460px;aspect-ratio:210 / 297;background:#fff;box-shadow:0 2px 6px rgba(18,40,48,.12),0 16px 40px rgba(18,40,48,.12);box-sizing:border-box;padding:2px 0;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));grid-template-rows:repeat(8, minmax(0, 1fr))">
+<sc-for list="{{slots}}" as="s" hint-placeholder-count="24">
+<div style="box-sizing:border-box;border:1px dashed #E3E8EA;padding:4px;display:flex;align-items:center;gap:6px;overflow:hidden;background:{{s.bg}}">
+<sc-if value="{{s.isLabel}}" hint-placeholder-val="{{false}}">
+<span style="width:4px;align-self:stretch;border-radius:2px;flex:none;background:{{s.color}}"></span>
+<svg width="38" height="38" viewBox="0 0 21 21" aria-hidden="true" style="flex:none"><path fill="#12181C" d="{{qr}}"></path></svg>
+<span style="min-width:0;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:800;color:#12181C">{{s.num}}</span><span style="font-size:12px;color:#3D4850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.name}}</span></span>
+</sc-if>
+<sc-if value="{{s.isUsed}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;color:#A9B5BB;width:100%;text-align:center">benutzt</span></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== EINSTELLUNGEN ===================== -->
+<sc-if value="{{pSettings}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:20px">
+<h1 style="margin:0;font-size:28px;font-weight:700;letter-spacing:-0.4px">Einstellungen</h1>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<nav aria-label="Einstellungsbereiche" style="flex:1 1 200px;max-width:240px;display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{sTabs}}" as="t" hint-placeholder-count="7">
+<button onClick="{{t.pick}}" style="height:44px;border:0;border-radius:12px;background:{{t.bg}};color:{{t.ink}};font:inherit;font-size:14px;font-weight:{{t.w}};display:flex;align-items:center;gap:10px;padding:0 12px;cursor:pointer;text-align:left"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg>{{t.label}}</button>
+</sc-for>
+</nav>
+<div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px">
+
+<sc-if value="{{tAi}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">KI-Analyse</h2><button role="switch" aria-checked="{{aiOn}}" aria-label="KI-Analyse eingeschaltet" onClick="{{toggleAi}}" style="width:48px;height:28px;border:0;border-radius:14px;background:{{aiSw.bg}};padding:3px;display:flex;justify-content:{{aiSw.justify}};cursor:pointer;box-sizing:border-box"><span style="width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)"></span></button></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+<label style="flex:1 1 280px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">OpenRouter-API-Key</span><span style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;display:flex;align-items:center;gap:8px;font-size:14px;color:#3D4850;background:#F4F6F7"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.lock}}"></path></svg>sk-or-…••••</span></label>
+<button style="height:44px;padding:0 16px;border:1px solid #CBD3D7;border-radius:12px;background:#fff;color:#12181C;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Ändern</button>
+<button onClick="{{testKey}}" style="height:44px;padding:0 16px;border:0;border-radius:12px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Testen</button>
+</div>
+<span style="font-size:12px;color:#5B6770">Wird verschlüsselt gespeichert und nur maskiert angezeigt.</span>
+</section>
+
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<h2 style="margin:0;font-size:16px;font-weight:700">Modell und Kosten</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(220px, 100%), 1fr));gap:16px">
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Modell</span><select style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 10px;font:inherit;font-size:14px;color:#12181C;background:#fff"><option>[Vision-Modell aus OpenRouter-Liste]</option></select></label>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Monatsbudget (USD)</span><input value="5,00" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;color:#12181C;outline:0"></label>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Auslöser</span><select style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 10px;font:inherit;font-size:14px;color:#12181C;background:#fff"><option>Automatisch nach Upload</option><option>Manuell in der Inbox</option></select></label>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:14px;font-weight:700">[X,XX] $</span><span style="font-size:14px;color:#5B6770;flex:1">von 5,00 $ in diesem Monat verbraucht</span><span style="font-size:12px;color:#5B6770">[n] Anfragen</span></div>
+<span style="height:8px;border-radius:4px;background:#EEF1F2;overflow:hidden;display:flex"><span style="width:43%;background:#0E7490;border-radius:4px"></span></span>
+</div>
+<div style="display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid #EEF1F2"><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:600">Batch-Modus</span><span style="font-size:12px;color:#5B6770">Halber Preis, Ergebnisse kommen verzögert. Bild-URLs sind kurzlebig und signiert.</span></span><button role="switch" aria-checked="{{batchOn}}" aria-label="Batch-Modus" onClick="{{toggleBatch}}" style="width:48px;height:28px;border:0;border-radius:14px;background:{{batchSw.bg}};padding:3px;display:flex;justify-content:{{batchSw.justify}};cursor:pointer;box-sizing:border-box"><span style="width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)"></span></button></div>
+</section>
+
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<h2 style="margin:0;font-size:16px;font-weight:700">Bilder und Anfragen</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(180px, 100%), 1fr));gap:16px">
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Bilder pro Anfrage</span><input value="8" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Lange Kante (px)</span><input value="1024" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">JPEG-Qualität</span><input value="80" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Schwelle „hohe Sicherheit“</span><input value="0,85" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+</div>
+<span style="font-size:12px;color:#5B6770">Nur die verkleinerte Version geht an die KI. Die Notiz aus der App wird mitgeschickt.</span>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{tTypes}}" hint-placeholder-val="{{false}}">
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Ort-Typen</h2><button style="height:36px;padding:0 12px;border:0;border-radius:18px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer">+ Typ</button></div>
+<span style="font-size:12px;color:#5B6770">Reihenfolge per Ziehen. Farbe und Icon erscheinen in App, Web und auf Etiketten.</span>
+<sc-for list="{{typeRows}}" as="t" hint-placeholder-count="7">
+<div style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid #EEF1F2">
+<span aria-hidden="true" style="color:#A9B5BB;display:flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{ic.grip}}"></path></svg></span>
+<span style="width:36px;height:36px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;background:{{t.tint}};color:{{t.color}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"></path></svg></span>
+<span style="flex:1;font-size:14px;font-weight:600">{{t.name}}</span>
+<span style="font-size:12px;color:#5B6770;width:96px">{{t.count}}</span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#3D4850;width:96px"><span style="width:16px;height:16px;border-radius:4px;background:{{t.color}}"></span>{{t.color}}</span>
+<button aria-label="Typ bearbeiten" style="width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.edit}}"></path></svg></button>
+</div>
+</sc-for>
+</section>
+</sc-if>
+
+<sc-if value="{{tUsers}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Benutzer</h2><button style="height:36px;padding:0 12px;border:0;border-radius:18px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer">+ Neuer Benutzer</button></div>
+<sc-for list="{{users}}" as="u" hint-placeholder-count="2">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #EEF1F2">
+<span style="width:36px;height:36px;border-radius:18px;background:{{u.avBg}};color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">{{u.initial}}</span>
+<span style="flex:1 1 160px;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">{{u.name}}</span><span style="font-size:12px;color:#5B6770">{{u.user}}</span></span>
+<span style="height:24px;padding:0 10px;border-radius:12px;background:#EEF1F2;color:#3D4850;font-size:12px;font-weight:600;display:flex;align-items:center">{{u.role}}</span>
+<span style="font-size:12px;color:#5B6770;width:120px">{{u.last}}</span>
+<button style="height:36px;padding:0 12px;border:1px solid #DCE2E5;border-radius:10px;background:#fff;color:#12181C;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Passwort setzen</button>
+</div>
+</sc-for>
+</section>
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<h2 style="margin:0;font-size:16px;font-weight:700">Geräte</h2>
+<span style="font-size:12px;color:#5B6770">Jede App-Installation hat ein eigenes Token. Abmelden widerruft es sofort.</span>
+<sc-for list="{{devices}}" as="d" hint-placeholder-count="2">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid #EEF1F2">
+<span style="width:36px;height:36px;border-radius:10px;background:#E3F1F5;color:#0B4F61;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.phone}}"></path></svg></span>
+<span style="flex:1 1 160px;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:600">{{d.dev}}</span><span style="font-size:12px;color:#5B6770">{{d.user}}</span></span>
+<span style="font-size:12px;color:#5B6770;width:140px">{{d.last}}</span>
+<button style="height:36px;padding:0 12px;border:0;border-radius:10px;background:#FDECEC;color:#B42318;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Abmelden</button>
+</div>
+</sc-for>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{tSystem}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<section style="background:#fff;border-radius:20px;padding:24px;display:grid;grid-template-columns:repeat(auto-fit, minmax(min(180px, 100%), 1fr));gap:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;color:#5B6770">Version</span><span style="font-size:16px;font-weight:700">[vX.Y.Z]</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;color:#5B6770">Orte / Gegenstände</span><span style="font-size:16px;font-weight:700">{{sysCounts}}</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;color:#5B6770">Datenbank</span><span style="font-size:16px;font-weight:700">[Größe]</span></div>
+</section>
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Backups</h2><button style="height:36px;padding:0 12px;border:0;border-radius:18px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Jetzt sichern</button></div>
+<div style="display:flex;flex-wrap:wrap;gap:16px;padding-bottom:12px;border-bottom:1px solid #EEF1F2">
+<label style="flex:1 1 180px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Uhrzeit (Stunde, Serverzeit)</span><input value="3" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+<label style="flex:1 1 180px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">Aufbewahren (Anzahl)</span><input value="7" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;outline:0"></label>
+</div>
+<sc-for list="{{backups}}" as="b" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid #EEF1F2">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6770" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.archive}}"></path></svg>
+<span style="flex:1;font-size:14px">{{b.file}}</span>
+<span style="font-size:12px;color:#5B6770;width:140px">{{b.date}}</span>
+<button style="height:32px;padding:0 10px;border:0;border-radius:10px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:12px;font-weight:600;cursor:pointer">Herunterladen</button>
+</div>
+</sc-for>
+</section>
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<h2 style="margin:0;font-size:16px;font-weight:700">Konflikt-Log</h2>
+<span style="font-size:14px;color:#5B6770">Keine Konflikte. Wenn zwei Geräte denselben Eintrag gleichzeitig ändern, steht hier, welcher Wert behalten wurde.</span>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{tSimple}}" hint-placeholder-val="{{false}}">
+<section style="background:#fff;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px;box-shadow:0 1px 2px rgba(18,40,48,.06),0 6px 20px rgba(18,40,48,.05)">
+<h2 style="margin:0;font-size:16px;font-weight:700">{{simpleTitle}}</h2>
+<sc-for list="{{simpleFields}}" as="f" hint-placeholder-count="2">
+<label style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600;color:#3D4850">{{f.label}}</span><input value="{{f.value}}" readOnly="{{true}}" style="height:44px;box-sizing:border-box;border:1px solid #CBD3D7;border-radius:12px;padding:0 14px;font:inherit;font-size:14px;color:#12181C;outline:0"><span style="font-size:12px;color:#5B6770">{{f.hint}}</span></label>
+</sc-for>
+<button style="align-self:flex-start;height:44px;padding:0 20px;border:0;border-radius:12px;background:#0E7490;color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer">Speichern</button>
+</section>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</main>
+
+<!-- ===================== Detail-Panel ===================== -->
+<sc-if value="{{drawer}}" hint-placeholder-val="{{false}}">
+<div style="position:fixed;inset:0;z-index:20;display:flex;justify-content:flex-end;background:rgba(10,22,26,.38)">
+<button aria-label="Schließen" onClick="{{closeDrawer}}" style="flex:1;border:0;background:transparent;cursor:pointer"></button>
+<div role="dialog" aria-label="Gegenstand" style="width:min(520px, 100%);height:100%;overflow-y:auto;box-sizing:border-box;background:#fff;padding:20px 24px 32px;display:flex;flex-direction:column;gap:16px;box-shadow:-12px 0 40px rgba(10,22,26,.18)">
+<div style="display:flex;align-items:center;gap:8px">
+<span style="flex:1;font-size:12px;font-weight:600;color:#5B6770;text-transform:uppercase;letter-spacing:.6px">Gegenstand</span>
+<button aria-label="Löschen" style="width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#5B6770;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.trash}}"></path></svg></button>
+<button aria-label="Schließen" onClick="{{closeDrawer}}" style="width:40px;height:40px;border:0;border-radius:12px;background:#EEF1F2;color:#12181C;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.x}}"></path></svg></button>
+</div>
+<div style="position:relative;aspect-ratio:4 / 3;border-radius:20px;background:{{dr.tint}};color:{{dr.ink}};display:flex;align-items:center;justify-content:center;flex:none"><svg width="112" height="112" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{dr.icon}}"></path></svg><span style="position:absolute;right:12px;bottom:12px;height:28px;padding:0 10px;border-radius:14px;background:rgba(18,24,28,.78);color:#fff;font-size:12px;font-weight:600;line-height:28px">1 / {{dr.photos}}</span></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<h2 style="margin:0;font-size:28px;line-height:34px;font-weight:700;font-style:{{dr.fs}}">{{dr.title}}</h2>
+<sc-if value="{{dr.ai}}" hint-placeholder-val="{{false}}"><button onClick="{{dr.toInbox}}" style="align-self:flex-start;height:28px;padding:0 10px;border:0;border-radius:14px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.spark}}"></path></svg>KI-Vorschlag offen · in der Inbox prüfen</button></sc-if>
+</div>
+<button onClick="{{dr.openLoc}}" style="display:flex;align-items:center;gap:12px;padding:12px;background:#F4F6F7;border:0;border-radius:16px;text-align:left;font:inherit;color:inherit;cursor:pointer">
+<span style="width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:{{dr.locTint}};color:{{dr.locColor}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{dr.locIcon}}"></path></svg></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:700;color:{{dr.locColor}}">{{dr.locLabel}}</span><span style="font-size:12px;color:#5B6770">{{dr.locPath}}</span></span>
+<span style="color:#5B6770;display:flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.chevR}}"></path></svg></span>
+</button>
+<div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:8px">
+<div style="background:#F4F6F7;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#5B6770">Menge</span><span style="font-size:16px;font-weight:700">{{dr.qty}}</span></div>
+<div style="background:#F4F6F7;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#5B6770">Kategorie</span><span style="font-size:16px;font-weight:700">{{dr.cat}}</span></div>
+<div style="background:#F4F6F7;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#5B6770">Erfasst</span><span style="font-size:16px;font-weight:700">{{dr.when}}</span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{dr.tags}}" as="t" hint-placeholder-count="3"><span style="height:30px;padding:0 12px;border-radius:15px;background:#EEF1F2;font-size:14px;display:flex;align-items:center">{{t.t}}</span></sc-for></div>
+<p style="margin:0;font-size:14px;line-height:22px">{{dr.desc}}</p>
+<sc-if value="{{dr.hasNote}}" hint-placeholder-val="{{false}}"><div style="background:#F4F6F7;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:600;color:#3D4850">Notiz beim Erfassen</span><span style="font-size:14px">{{dr.note}}</span></div></sc-if>
+<div style="display:flex;gap:8px">
+<button style="flex:1;height:44px;border:0;border-radius:12px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.edit}}"></path></svg>Bearbeiten</button>
+<button style="flex:1;height:44px;border:0;border-radius:12px;background:#E3F1F5;color:#0B4F61;font:inherit;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ic.move}}"></path></svg>Verschieben</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;padding-top:12px;border-top:1px solid #EEF1F2">
+<span style="font-size:12px;font-weight:700;color:#3D4850;text-transform:uppercase;letter-spacing:.6px">Verlauf</span>
+<sc-for list="{{dr.history}}" as="h" hint-placeholder-count="3">
+<div style="display:flex;gap:12px"><span style="width:10px;height:10px;border-radius:5px;margin-top:5px;flex:none;background:{{h.dot}}"></span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">{{h.text}}</span><span style="font-size:12px;color:#5B6770">{{h.meta}}</span></span></div>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- ===================== Toast ===================== -->
+<sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
+<div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:#12181C;color:#fff;border-radius:14px;padding:4px 8px 4px 16px;min-height:48px;box-sizing:border-box;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)">
+<span style="font-size:14px;white-space:nowrap">{{toast}}</span>
+<sc-if value="{{hasUndo}}" hint-placeholder-val="{{false}}"><button onClick="{{undo}}" style="height:40px;padding:0 10px;border:0;background:transparent;color:#67E8F9;font:inherit;font-size:14px;font-weight:700;cursor:pointer">Rückgängig</button></sc-if>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["search","results","inbox","orte","detail","labels","settings"],"default":"search"},"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  D() {
+    if (Component._D) return Component._D;
+    const P = {
+      search: 'M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0 M21 21l-4.3-4.3',
+      sliders: 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6',
+      chevR: 'M9 18l6-6-6-6',
+      chevD: 'M6 9l6 6 6-6',
+      arrowR: 'M5 12h14 M12 5l7 7-7 7',
+      cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z M9 14l2 2 4-4',
+      inbox: 'M22 12h-6l-2 3h-4l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+      pin: 'M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0 M9 10a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+      tag: 'M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z M7 7.5h.01',
+      gear: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+      logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9',
+      x: 'M18 6L6 18 M6 6l12 12',
+      check: 'M20 6L9 17l-5-5',
+      checks: 'M18 6L7 17l-5-5 M22 10l-7.5 7.5L13 16',
+      plus: 'M5 12h14 M12 5v14',
+      minus: 'M5 12h14',
+      refresh: 'M3 12a9 9 0 0 1 9-9a9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9a9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5',
+      upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12',
+      printer: 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 9V3h12v6 M6 14h12v8H6z',
+      more: 'M12 5h.01 M12 12h.01 M12 19h.01',
+      grip: 'M9 5h.01 M9 12h.01 M9 19h.01 M15 5h.01 M15 12h.01 M15 19h.01',
+      nfc: 'M6 8.32a7.43 7.43 0 0 1 0 7.36 M9.46 6.21a11.76 11.76 0 0 1 0 11.58 M12.91 4.1a15.91 15.91 0 0 1 .01 15.8 M16.37 2a20.16 20.16 0 0 1 0 20',
+      spark: 'M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.13 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z',
+      edit: 'M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z M15 5l4 4',
+      move: 'M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1 M2 13h10 M9 16l3-3-3-3',
+      trash: 'M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
+      phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M12 18h.01',
+      lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4',
+      users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',
+      server: 'M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z M6 6h.01 M6 18h.01',
+      globe: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M2 12h20 M12 2a14.5 14.5 0 0 0 0 20a14.5 14.5 0 0 0 0-20',
+      pkg: 'M16.5 9.4L7.55 4.24 M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z M3.27 6.96L12 12.01l8.73-5.05 M12 22.08V12',
+      layers: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17',
+      lib: 'M16 6l4 14 M12 6v14 M8 8v12 M4 4v16',
+      archive: 'M3 3h18v5H3z M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8 M10 12h4',
+      drawer: 'M22 12h-6l-2 3h-4l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+      door: 'M13 4h3a2 2 0 0 1 2 2v14 M2 20h3 M13 20h9 M10 12v.01 M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z',
+      dashed: 'M5 3a2 2 0 0 0-2 2 M19 3a2 2 0 0 1 2 2 M21 19a2 2 0 0 1-2 2 M5 21a2 2 0 0 1-2-2 M9 3h1 M9 21h1 M14 3h1 M14 21h1 M3 9v1 M21 9v1 M3 14v1 M21 14v1',
+      plug: 'M12 22v-5 M9 8V2 M15 8V2 M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z',
+      zap: 'M13 2L3 14h9l-1 8L21 10h-9l1-8z',
+      bulb: 'M9 18h6 M10 22h4 M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8A6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14',
+      wrench: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
+      tent: 'M3.5 21L14 3 M20.5 21L10 3 M15.5 21L12 15l-3.5 6 M2 21h20',
+      battery: 'M22 14v-4 M4 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'
+    };
+    const T = {
+      box: { name: 'Box', color: '#B45309', icon: P.pkg },
+      fach: { name: 'Regalfach', color: '#2563EB', icon: P.layers },
+      regal: { name: 'Regal', color: '#7C3AED', icon: P.lib },
+      schrank: { name: 'Schrank', color: '#047857', icon: P.archive },
+      lade: { name: 'Schublade', color: '#BE185D', icon: P.drawer },
+      raum: { name: 'Raum', color: '#475569', icon: P.door },
+      frei: { name: 'Freifläche', color: '#0E7490', icon: P.dashed }
+    };
+    const L = [
+      ['wohnung', null, 'raum', null, 'Wohnung', false],
+      ['flur', 'wohnung', 'schrank', 3, 'Flurschrank', true],
+      ['buero', 'wohnung', 'raum', null, 'Arbeitszimmer', false],
+      ['schreib', 'buero', 'lade', 4, 'Schreibtisch oben', true],
+      ['keller', null, 'raum', null, 'Keller', false],
+      ['regal1', 'keller', 'regal', 20, 'Regal 1', true],
+      ['regal2', 'keller', 'regal', 21, 'Regal 2', false],
+      ['werkbank', 'keller', 'frei', null, 'Werkbank', false],
+      ['box10', 'regal1', 'box', 10, 'Werkzeug Kleinteile', true],
+      ['box11', 'regal1', 'box', 11, 'Schrauben und Dübel', true],
+      ['box12', 'regal2', 'box', 12, 'Elektro', true],
+      ['box13', 'regal2', 'box', 13, 'Weihnachtsdeko', true],
+      ['box14', 'regal2', 'box', 14, 'Camping', false],
+      ['garage', null, 'raum', null, 'Garage', false],
+      ['schrank30', 'garage', 'schrank', 30, 'Werkzeugschrank', true],
+      ['fach31', 'schrank30', 'fach', 31, 'Fach oben', false]
+    ].map(a => ({ id: a[0], parent: a[1], type: a[2], num: a[3], name: a[4], tag: a[5] }));
+    const CAT = {
+      Elektro: { tint: '#E0F2FE', ink: '#0369A1' },
+      Werkzeug: { tint: '#FEF3C7', ink: '#92400E' },
+      Deko: { tint: '#FCE7F3', ink: '#9D174D' },
+      Camping: { tint: '#DCFCE7', ink: '#166534' },
+      Haushalt: { tint: '#EDE9FE', ink: '#5B21B6' }
+    };
+    const I = [
+      ['i1', 'box12', 'Bosch Ladegerät AL 1880 CV', 'Schnellladegerät für 18V-Akkus der grünen Bosch-Serie, mit Netzkabel.', 1, 'Elektro', ['Bosch', '18V', 'Ladegerät', 'Akku', 'charger'], 'plug', 0, 'Ladegerät für Bosch 18V Akku', 2, 2],
+      ['i2', 'box12', 'Verlängerungskabel 5 m', 'Schwarzes Schuko-Verlängerungskabel mit Dreifachsteckdose am Ende.', 2, 'Elektro', ['Kabel', 'Schuko', 'Verlängerung'], 'zap', 0, 'Verlängerungskabel, zwei Stück', 2, 1],
+      ['i3', 'box12', 'LED-Streifen Reste', 'Mehrere Stücke warmweiß, 12 V, teils noch mit Klebeband.', 1, 'Elektro', ['LED', 'Licht', '12V'], 'bulb', 0, '', 2, 1],
+      ['i4', 'box12', 'USB-C Kabel', 'Gemischte Längen von 0,5 bis 2 m, teils mit Schnellladen.', 6, 'Elektro', ['USB-C', 'Kabel', 'Ladekabel'], 'plug', 0, '', 9, 1],
+      ['i5', 'box12', 'Lötstation', 'Temperaturgeregelt, mit Ablage und Reinigungsschwamm.', 1, 'Werkzeug', ['Löten', 'Elektronik'], 'wrench', 0, '', 9, 1],
+      ['i6', 'box12', 'Netzteil 12 V', 'Steckernetzteil mit Hohlstecker, vermutlich 12 V / 2 A.', 1, 'Elektro', ['Netzteil', '12V', 'Hohlstecker', 'power supply'], 'plug', 0.71, 'Netzteil, weiß nicht wofür', 0, 2],
+      ['i7', 'box12', 'Mehrfachsteckdose', 'Sechsfach mit Schalter, weiß.', 1, 'Elektro', ['Steckdose', 'Kabel'], 'zap', 0, '', 20, 1],
+      ['i19', 'box12', 'HDMI-Kabel 2 m', 'Schwarzes HDMI-Kabel, 2 m, mit vergoldeten Steckern.', 1, 'Elektro', ['HDMI', 'Kabel', 'Monitor', 'cable'], 'zap', 0.94, '', 0, 1],
+      ['i8', 'box13', 'Lichterkette außen', 'Warmweiß, 20 m, mit Timer.', 1, 'Deko', ['Weihnachten', 'Licht'], 'bulb', 0, '', 40, 1],
+      ['i9', 'box13', 'Christbaumkugeln rot', 'Glas, matt und glänzend gemischt.', 24, 'Deko', ['Weihnachten', 'Baum'], 'pkg', 0, '', 40, 1],
+      ['i22', 'box13', 'Christbaumständer', 'Metallständer mit Wassertank und Fußpedal.', 1, 'Deko', ['Weihnachten', 'Baum', 'christmas tree stand'], 'pkg', 0.91, 'Ständer, Metall', 1, 1],
+      ['i10', 'box14', 'Gaskartusche', 'Schraubkartusche für den Campingkocher.', 3, 'Camping', ['Gas', 'Kocher'], 'pkg', 0, '', 60, 1],
+      ['i11', 'box14', 'Stirnlampe', 'Mit Rotlicht, Akku per USB.', 1, 'Camping', ['Lampe', 'Licht'], 'bulb', 0, '', 60, 1],
+      ['i23', 'box14', 'Isomatte', 'Selbstaufblasend, grün, mit Packsack.', 1, 'Camping', ['Schlafen', 'Matte', 'sleeping pad'], 'tent', 0.62, '', 1, 1],
+      ['i12', 'box10', 'Bit-Satz', '32-teilig in Kunststoffbox.', 1, 'Werkzeug', ['Bits', 'Schrauber'], 'wrench', 0, '', 15, 1],
+      ['i21', 'box10', 'Heißklebepistole', 'Kleine Klebepistole mit Ständer, ohne Klebesticks.', 1, 'Werkzeug', ['Kleben', 'Basteln', 'glue gun'], 'wrench', 0.89, '', 1, 1],
+      ['i13', 'box11', 'Dübel-Sortiment', '6 und 8 mm, mit passenden Schrauben.', 1, 'Werkzeug', ['Dübel', 'Schrauben'], 'pkg', 0, '', 15, 1],
+      ['i14', 'werkbank', 'Akkuschrauber', 'Bosch 18V, ohne Akku.', 1, 'Werkzeug', ['Bosch', '18V', 'Bohrer'], 'wrench', 0, '', 5, 1],
+      ['i20', 'werkbank', 'Akku Bosch 18V 4,0 Ah', 'Grüner Lithium-Ionen-Akku der Bosch-Heimwerkerserie.', 1, 'Werkzeug', ['Bosch', '18V', 'Akku', 'battery'], 'battery', 0.97, 'Bosch Akku 18V, 4 Ah', 0, 2],
+      ['i15', 'flur', 'Regenschirm', 'Zwei Knirpse, schwarz.', 2, 'Haushalt', ['Schirm', 'Regen'], 'pkg', 0, '', 90, 1],
+      ['i16', 'schreib', 'Batterien AA', 'Alkaline, noch verpackt.', 12, 'Haushalt', ['Batterie', 'AA'], 'battery', 0, '', 4, 1],
+      ['i17', 'schrank30', 'Wasserwaage', '60 cm, Aluminium.', 1, 'Werkzeug', ['Messen'], 'wrench', 0, '', 30, 1],
+      ['i18', 'fach31', 'Fahrradschlauch 28 Zoll', 'Zwei Stück, Sclaverandventil.', 2, 'Haushalt', ['Fahrrad', 'Schlauch'], 'pkg', 0, '', 30, 1]
+    ].map(a => ({ id: a[0], loc: a[1], name: a[2], desc: a[3], qty: a[4], cat: a[5], tags: a[6], icon: a[7], conf: a[8], ai: a[8] > 0, note: a[9], days: a[10], photos: a[11] }));
+    const SYN = { i6: ['Steckernetzteil', 'power supply'], i19: ['Monitorkabel', 'video cable'], i20: ['Akkupack', 'battery pack'], i21: ['Klebepistole', 'hot glue gun'], i22: ['Baumständer', 'tree stand'], i23: ['Schlafmatte', 'Thermomatte'] };
+    // QR-Platzhalter: drei Suchmuster plus feste Pseudo-Module
+    const finder = (x, y) => `M${x} ${y}h7v1h-7z M${x} ${y + 6}h7v1h-7z M${x} ${y + 1}h1v5h-1z M${x + 6} ${y + 1}h1v5h-1z M${x + 2} ${y + 2}h3v3h-3z`;
+    let qr = finder(0, 0) + ' ' + finder(14, 0) + ' ' + finder(0, 14);
+    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+      if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) continue;
+      if (((x * 7 + y * 13 + x * y * 3) % 11) < 5) qr += ` M${x} ${y}h1v1h-1z`;
+    }
+    Component._D = { P, T, L, CAT, I, SYN, qr };
+    return Component._D;
+  }
+
+  defaults(sc) {
+    const d = {
+      page: 'search', query: '', filterPanel: false, fCat: [], fArea: [], fStatus: 'alle', fTime: 'immer',
+      done: [], skipped: [], marked: [], inSel: null, names: {}, cats: {}, descs: {}, qtys: {}, tagsRm: {}, lastDone: [],
+      orteSel: 'box12', exp: ['keller', 'regal2'], treeFilter: '', drawer: null,
+      lblSel: ['box14', 'fach31', 'regal2'], start: 4,
+      sTab: 'ki', aiOn: true, batchOn: false, toast: null, toastAct: null
+    };
+    switch (sc) {
+      case 'results': d.query = 'bosch'; break;
+      case 'inbox': d.page = 'inbox'; d.marked = []; break;
+      case 'orte': d.page = 'orte'; break;
+      case 'detail': d.page = 'orte'; d.drawer = 'i1'; break;
+      case 'labels': d.page = 'labels'; break;
+      case 'settings': d.page = 'settings'; break;
+    }
+    return d;
+  }
+
+  st() {
+    const sc = this.props.screen || 'search';
+    if (this._k !== sc) { this._k = sc; this._d = this.defaults(sc); }
+    return Object.assign({}, this._d, this.state || {});
+  }
+
+  say(msg, act) {
+    this._t = (this._t || 0) + 1;
+    const t = this._t;
+    this.setState({ toast: msg, toastAct: act || null });
+    setTimeout(() => { if (this._t === t) this.setState({ toast: null, toastAct: null }); }, 3500);
+  }
+
+  renderVals() {
+    const { P, T, L, CAT, I, SYN, qr } = this.D();
+    const s = this.st();
+    const set = (p) => this.setState(p);
+    const byId = {};
+    L.forEach(l => { byId[l.id] = l; });
+    const kids = (id) => L.filter(l => l.parent === id);
+    const pad = (n) => '#' + String(n).padStart(3, '0');
+    const path = (id) => { const out = []; let c = byId[id]; while (c) { out.unshift(c); c = byId[c.parent]; } return out; };
+    const deep = (id) => { let ids = [id]; kids(id).forEach(k => { ids = ids.concat(deep(k.id)); }); return ids; };
+    const short = (l) => (l.num ? pad(l.num) + ' ' + l.name : l.name);
+    const plabel = (id) => path(id).map(short).join(' › ');
+    const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    // Effektive Werte (Bearbeitungen aus der Inbox, bestätigt)
+    const eff = (i) => {
+      const confirmed = s.done.indexOf(i.id) >= 0;
+      const rm = s.tagsRm[i.id] || [];
+      return Object.assign({}, i, {
+        name: s.names[i.id] != null ? s.names[i.id] : i.name,
+        cat: s.cats[i.id] || i.cat,
+        desc: s.descs[i.id] != null ? s.descs[i.id] : i.desc,
+        qty: s.qtys[i.id] != null ? s.qtys[i.id] : i.qty,
+        tags: i.tags.filter(t => rm.indexOf(t) < 0),
+        ai: i.ai && !confirmed
+      });
+    };
+    const items = I.map(eff);
+    const cnt = (id) => { const ids = deep(id); return items.filter(i => ids.indexOf(i.loc) >= 0).length; };
+    const openItem = (id) => () => set({ drawer: id });
+    const expandTo = (id) => { const ex = s.exp.slice(); path(id).forEach(l => { if (ex.indexOf(l.id) < 0) ex.push(l.id); }); return ex; };
+    const openLoc = (id) => () => set({ page: 'orte', orteSel: id, exp: expandTo(id), drawer: null });
+    const card = (l) => {
+      const t = T[l.type]; const k = kids(l.id).length; const n = cnt(l.id);
+      const parts = [t.name];
+      if (k) parts.push(plural(k, 'Unterort', 'Unterorte'));
+      parts.push(plural(n, 'Gegenstand', 'Gegenstände'));
+      return { id: l.id, name: l.name, num: l.num ? pad(l.num) : '', hasNum: !!l.num, color: t.color, tint: t.color + '1A', icon: t.icon, meta: parts.join(' · '), open: openLoc(l.id) };
+    };
+    const vis = (i) => ({ tint: CAT[i.cat].tint, ink: CAT[i.cat].ink, icon: P[i.icon] });
+    const pending = items.filter(i => i.ai);
+    const order = pending.filter(i => s.skipped.indexOf(i.id) < 0).concat(pending.filter(i => s.skipped.indexOf(i.id) >= 0));
+    const high = order.filter(i => i.conf >= 0.85);
+
+    // ---- Navigation
+    const pages = [['search', 'Suche', P.search], ['inbox', 'Inbox', P.inbox], ['orte', 'Orte', P.pin], ['labels', 'Etiketten', P.tag], ['settings', 'Einstellungen', P.gear]];
+    const nav = pages.map(p => {
+      const on = s.page === p[0];
+      return { label: p[1], icon: p[2], badge: p[0] === 'inbox' ? order.length : 0, bg: on ? '#CFEAF1' : 'transparent', ink: on ? '#0B4F61' : '#3D4850', w: on ? '700' : '500', go: () => set({ page: p[0], drawer: null }) };
+    });
+
+    // ---- Suche
+    const q = (s.query || '').trim().toLowerCase();
+    const fc = s.fCat.length + s.fArea.length + (s.fStatus !== 'alle' ? 1 : 0) + (s.fTime !== 'immer' ? 1 : 0);
+    const rootOf = (id) => path(id)[0].id;
+    const res = items.filter(i => {
+      if (q) { const hay = (i.name + ' ' + i.desc + ' ' + i.tags.join(' ') + ' ' + i.cat + ' ' + i.note + ' ' + plabel(i.loc) + ' ' + (SYN[i.id] || []).join(' ')).toLowerCase(); if (hay.indexOf(q) < 0) return false; }
+      if (s.fCat.length && s.fCat.indexOf(i.cat) < 0) return false;
+      if (s.fArea.length && s.fArea.indexOf(rootOf(i.loc)) < 0) return false;
+      if (s.fStatus === 'ok' && i.ai) return false;
+      if (s.fStatus === 'ki' && !i.ai) return false;
+      if (s.fTime === '7' && i.days > 7) return false;
+      if (s.fTime === '30' && i.days > 30) return false;
+      return true;
+    });
+    const showResults = !!q || fc > 0;
+    const tog = (key, val) => () => { const a = s[key].slice(); const ix = a.indexOf(val); if (ix >= 0) a.splice(ix, 1); else a.push(val); set({ [key]: a }); };
+    const one = (key, val) => () => set({ [key]: val });
+    const chip = (label, on, pick) => ({ label, on, pick, bg: on ? '#CFEAF1' : '#fff', bd: on ? '#0E7490' : '#CBD3D7', ink: on ? '#0B4F61' : '#12181C' });
+    const fGroups = [
+      { title: 'Bereich', chips: ['wohnung', 'keller', 'garage'].map(id => chip(byId[id].name, s.fArea.indexOf(id) >= 0, tog('fArea', id))) },
+      { title: 'Kategorie', chips: Object.keys(CAT).map(c => chip(c, s.fCat.indexOf(c) >= 0, tog('fCat', c))) },
+      { title: 'Status', chips: [['alle', 'Alle'], ['ok', 'Bestätigt'], ['ki', 'KI-Vorschlag offen']].map(a => chip(a[1], s.fStatus === a[0], one('fStatus', a[0]))) },
+      { title: 'Erfasst', chips: [['immer', 'Jederzeit'], ['7', 'Letzte 7 Tage'], ['30', 'Letzte 30 Tage']].map(a => chip(a[1], s.fTime === a[0], one('fTime', a[0]))) }
+    ];
+    const activeChips = []
+      .concat(s.fArea.map(id => ({ label: 'Bereich: ' + byId[id].name, remove: tog('fArea', id) })))
+      .concat(s.fCat.map(c => ({ label: 'Kategorie: ' + c, remove: tog('fCat', c) })));
+    if (s.fStatus !== 'alle') activeChips.push({ label: s.fStatus === 'ok' ? 'Nur bestätigt' : 'Nur KI-Vorschlag offen', remove: one('fStatus', 'alle') });
+    if (s.fTime !== 'immer') activeChips.push({ label: 'Letzte ' + s.fTime + ' Tage', remove: one('fTime', 'immer') });
+    const results = res.map(i => {
+      const v = vis(i); const lf = byId[i.loc];
+      return {
+        title: i.name, fs: i.ai ? 'italic' : 'normal', desc: i.desc, path: plabel(i.loc), locInk: T[lf.type].color,
+        qtyLabel: i.qty > 1 ? i.qty + ' Stück' : '1 Stück',
+        stLabel: i.ai ? 'KI-Vorschlag' : 'Bestätigt', stBg: i.ai ? '#E3F1F5' : '#DCF3EA', stInk: i.ai ? '#0B4F61' : '#065F46',
+        tint: v.tint, ink: v.ink, icon: v.icon, open: openItem(i.id)
+      };
+    });
+    const recent = items.slice().sort((a, b) => a.days - b.days).slice(0, 12).map(i => {
+      const v = vis(i);
+      return { title: i.name, fs: i.ai ? 'italic' : 'normal', path: short(byId[i.loc]), ai: i.ai, tint: v.tint, ink: v.ink, icon: v.icon, open: openItem(i.id) };
+    });
+
+    // ---- Inbox
+    const selId = (s.inSel && order.find(i => i.id === s.inSel)) ? s.inSel : (order[0] ? order[0].id : null);
+    const nextAfter = (ids) => {
+      const ix = order.findIndex(i => i.id === selId);
+      const after = order.slice(ix + 1).filter(i => ids.indexOf(i.id) < 0);
+      const rest = order.filter(i => ids.indexOf(i.id) < 0);
+      return after[0] ? after[0].id : (rest.length ? rest[rest.length - 1].id : null);
+    };
+    const confirmIds = (ids, msg) => {
+      if (!ids.length) return;
+      set({ done: s.done.concat(ids), marked: s.marked.filter(m => ids.indexOf(m) < 0), lastDone: ids, inSel: nextAfter(ids) });
+      this.say(msg, 'undo');
+    };
+    const inboxList = order.map(i => {
+      const v = vis(i); const sel = i.id === selId; const checked = s.marked.indexOf(i.id) >= 0;
+      const ci = i.conf >= 0.85 ? '#047857' : (i.conf >= 0.7 ? '#B45309' : '#B42318');
+      return {
+        title: i.name, path: plabel(i.loc), tint: v.tint, ink: v.ink, icon: v.icon,
+        conf: Math.round(i.conf * 100) + ' %', confW: Math.round(i.conf * 100) + '%', confInk: ci,
+        bg: sel ? '#F0F8FA' : '#fff', bar: sel ? '#0E7490' : 'transparent', checked,
+        check: () => set({ marked: checked ? s.marked.filter(m => m !== i.id) : s.marked.concat([i.id]) }),
+        pick: () => set({ inSel: i.id })
+      };
+    });
+    const CI = selId ? items.find(i => i.id === selId) : null;
+    let cur = { name: '', cat: 'Elektro', qty: 1, desc: '', tags: [], syns: [], note: '', noteFs: 'normal', noteInk: '#12181C', path: '', locInk: '#475569', confLabel: '', confBg: '#EEF1F2', confInk: '#3D4850', tint: '#EEF1F2', ink: '#5B6770', icon: P.pkg, photos: 1, onName: () => {}, onCat: () => {}, onQty: () => {}, onDesc: () => {}, openLoc: () => {} };
+    if (CI) {
+      const v = vis(CI); const hi = CI.conf >= 0.85;
+      cur = {
+        name: CI.name, cat: CI.cat, qty: String(CI.qty), desc: CI.desc,
+        tags: CI.tags.map(t => ({ t, remove: () => set({ tagsRm: Object.assign({}, s.tagsRm, { [CI.id]: (s.tagsRm[CI.id] || []).concat([t]) }) }) })),
+        syns: (SYN[CI.id] || []).map(t => ({ t })),
+        note: CI.note || 'Keine Notiz', noteFs: CI.note ? 'normal' : 'italic', noteInk: CI.note ? '#12181C' : '#5B6770',
+        path: plabel(CI.loc), locInk: T[byId[CI.loc].type].color,
+        confLabel: 'Sicherheit ' + Math.round(CI.conf * 100) + ' %' + (hi ? ' · hoch' : ''), confBg: hi ? '#DCF3EA' : '#FEF3C7', confInk: hi ? '#065F46' : '#92400E',
+        tint: v.tint, ink: v.ink, icon: v.icon, photos: CI.photos,
+        onName: (e) => set({ names: Object.assign({}, s.names, { [CI.id]: e.target.value }) }),
+        onCat: (e) => set({ cats: Object.assign({}, s.cats, { [CI.id]: e.target.value }) }),
+        onQty: (e) => { const n = parseInt(e.target.value, 10); set({ qtys: Object.assign({}, s.qtys, { [CI.id]: isNaN(n) ? 1 : n }) }); },
+        onDesc: (e) => set({ descs: Object.assign({}, s.descs, { [CI.id]: e.target.value }) }),
+        openLoc: openLoc(CI.loc)
+      };
+    }
+
+    // ---- Orte
+    const tf = (s.treeFilter || '').trim().toLowerCase();
+    const match = (l) => short(l).toLowerCase().indexOf(tf) >= 0;
+    const visibleIds = tf ? (() => { const set2 = {}; L.filter(match).forEach(l => path(l.id).forEach(p => { set2[p.id] = true; })); return set2; })() : null;
+    const treeRows = [];
+    const walk = (parent, depth) => {
+      kids(parent).forEach(l => {
+        if (visibleIds && !visibleIds[l.id]) return;
+        const t = T[l.type]; const hk = kids(l.id).length > 0; const open = tf ? true : s.exp.indexOf(l.id) >= 0; const sel = s.orteSel === l.id;
+        treeRows.push({
+          pad: (8 + depth * 20) + 'px', hasKids: hk, leaf: !hk, chev: open ? P.chevD : P.chevR,
+          toggle: () => set({ exp: open ? s.exp.filter(e => e !== l.id) : s.exp.concat([l.id]) }),
+          select: () => set({ orteSel: l.id }),
+          bg: sel ? '#E3F1F5' : 'transparent', w: sel ? '700' : '500',
+          num: l.num ? pad(l.num) : '', hasNum: !!l.num, name: l.name, count: String(cnt(l.id)),
+          tint: t.color + '1A', color: t.color, icon: t.icon
+        });
+        if (hk && open) walk(l.id, depth + 1);
+      });
+    };
+    walk(null, 0);
+    const OL = byId[s.orteSel] || byId.box12;
+    const ocDirect = items.filter(i => i.loc === OL.id);
+    const oc = Object.assign(card(OL), {
+      typeName: T[OL.type].name,
+      tagLabel: OL.tag ? 'NFC-Tag zugeordnet' : 'Noch kein Tag',
+      tagBg: OL.tag ? '#DCF3EA' : '#FEF3C7', tagInk: OL.tag ? '#065F46' : '#92400E',
+      countLabel: plural(ocDirect.length, 'Gegenstand', 'Gegenstände')
+    });
+    const ocCrumbs = [{ label: 'Orte', sep: false, open: () => set({ orteSel: OL.id }) }]
+      .concat(path(OL.id).slice(0, -1).map(l => ({ label: short(l), sep: true, open: () => set({ orteSel: l.id }) })));
+    const ocKids = kids(OL.id).map(l => Object.assign(card(l), { open: () => set({ orteSel: l.id, exp: expandTo(l.id) }) }));
+    const ocItems = ocDirect.map(i => { const v = vis(i); return { title: i.name, fs: i.ai ? 'italic' : 'normal', cat: i.cat + (i.ai ? ' · KI-Vorschlag' : ''), ai: i.ai, qty: i.qty, multi: i.qty > 1, tint: v.tint, ink: v.ink, icon: v.icon, open: openItem(i.id) }; });
+
+    // ---- Detail-Panel
+    const DI = s.drawer ? items.find(i => i.id === s.drawer) : null;
+    let dr = { title: '', fs: 'normal', ai: false, tint: '#EEF1F2', ink: '#5B6770', icon: P.pkg, photos: 1, locLabel: '', locPath: '', locColor: '#475569', locTint: '#4755691A', locIcon: P.pkg, qty: 1, cat: '', when: '', tags: [], desc: '', note: '', hasNote: false, history: [], openLoc: () => {}, toInbox: () => {} };
+    if (DI) {
+      const v = vis(DI); const lf = byId[DI.loc]; const t = T[lf.type];
+      const hist = [{ text: 'Mit der App erfasst von Kevin', meta: DI.days === 0 ? 'heute' : 'vor ' + DI.days + ' Tagen', dot: '#A9B5BB' }];
+      if (DI.conf > 0 || !DI.ai) hist.unshift({ text: DI.ai ? 'KI-Vorschlag erhalten' : 'Vorschlag bestätigt von Kevin', meta: DI.ai ? 'wartet auf Bestätigung' : (DI.days === 0 ? 'heute' : 'vor ' + Math.max(0, DI.days - 1) + ' Tagen'), dot: DI.ai ? '#0E7490' : '#047857' });
+      dr = {
+        title: DI.name, fs: DI.ai ? 'italic' : 'normal', ai: DI.ai, tint: v.tint, ink: v.ink, icon: v.icon, photos: DI.photos,
+        locLabel: short(lf), locPath: path(DI.loc).slice(0, -1).map(short).join(' › ') || 'Oberste Ebene',
+        locColor: t.color, locTint: t.color + '1A', locIcon: t.icon,
+        qty: DI.qty, cat: DI.cat, when: DI.days === 0 ? 'heute' : 'vor ' + DI.days + ' T.',
+        tags: DI.tags.map(x => ({ t: x })), desc: DI.desc, note: DI.note, hasNote: !!DI.note, history: hist,
+        openLoc: openLoc(DI.loc), toInbox: () => set({ page: 'inbox', inSel: DI.id, drawer: null })
+      };
+    }
+
+    // ---- Etiketten
+    const numbered = L.filter(l => l.num);
+    const lblRows = numbered.map(l => {
+      const t = T[l.type]; const on = s.lblSel.indexOf(l.id) >= 0;
+      return {
+        num: pad(l.num), name: l.name, color: t.color, tint: t.color + '1A', icon: t.icon, checked: on,
+        toggle: () => set({ lblSel: on ? s.lblSel.filter(x => x !== l.id) : s.lblSel.concat([l.id]) }),
+        tagLabel: l.tag ? 'NFC' : 'ohne Tag', tagBg: l.tag ? '#DCF3EA' : '#FEF3C7', tagInk: l.tag ? '#065F46' : '#92400E'
+      };
+    });
+    const selLocs = numbered.filter(l => s.lblSel.indexOf(l.id) >= 0);
+    const slots = [];
+    for (let k = 1; k <= 24; k++) {
+      const li = k - s.start;
+      if (k < s.start) slots.push({ isUsed: true, isLabel: false, bg: '#F4F6F7', num: '', name: '', color: 'transparent' });
+      else if (li < selLocs.length) { const l = selLocs[li]; slots.push({ isUsed: false, isLabel: true, bg: '#fff', num: pad(l.num), name: l.name, color: T[l.type].color }); }
+      else slots.push({ isUsed: false, isLabel: false, bg: '#fff', num: '', name: '', color: 'transparent' });
+    }
+
+    // ---- Einstellungen
+    const tabsDef = [['allg', 'Allgemein', P.globe], ['ki', 'KI', P.spark], ['typen', 'Ort-Typen', P.pin], ['etik', 'Etiketten', P.tag], ['nfc', 'NFC-Tags', P.nfc], ['users', 'Benutzer & Geräte', P.users], ['system', 'System', P.server]];
+    const sTabs = tabsDef.map(t => { const on = s.sTab === t[0]; return { label: t[1], icon: t[2], bg: on ? '#fff' : 'transparent', ink: on ? '#0B4F61' : '#3D4850', w: on ? '700' : '500', pick: () => set({ sTab: t[0] }) }; });
+    const simple = {
+      allg: ['Allgemein', [['Basis-URL', '[https://inventa.example.org]', 'Diese URL steht in allen NFC-Tags und QR-Codes. Später nicht mehr ändern.'], ['Maximale Bildgröße (MB)', '25', 'Größere Uploads lehnt der Server ab.']]],
+      etik: ['Etiketten', [['Standardvorlage', 'A4, 70 × 37 mm (3 × 8)', 'Gilt als Vorauswahl auf der Seite Etiketten.']]],
+      nfc: ['NFC-Tags', [['Schreibschutz per Passwort', 'Eingeschaltet', 'Gilt beim Beschreiben von NTAG213/215/216-Tags in der App.']]]
+    }[s.sTab];
+    const sw = (on) => ({ bg: on ? '#0E7490' : '#CBD3D7', justify: on ? 'flex-end' : 'flex-start' });
+
+    return {
+      ic: P, qr, nav,
+      goSearch: () => set({ page: 'search', drawer: null }),
+      goInbox: () => set({ page: 'inbox' }),
+      goOrte: () => set({ page: 'orte' }),
+      pSearch: s.page === 'search', pInbox: s.page === 'inbox', pOrte: s.page === 'orte', pLabels: s.page === 'labels', pSettings: s.page === 'settings',
+      // Suche
+      query: s.query, onQuery: (e) => set({ query: e.target.value }), hasQuery: !!s.query, clearQuery: () => set({ query: '' }),
+      filterPanel: s.filterPanel, toggleFilter: () => set({ filterPanel: !s.filterPanel }),
+      filterLabel: fc ? 'Filter · ' + fc : 'Filter', filterBg: fc ? '#0E7490' : '#fff', filterInk: fc ? '#fff' : '#12181C',
+      fGroups, activeChips, hasActive: activeChips.length > 0, resetFilter: () => set({ fCat: [], fArea: [], fStatus: 'alle', fTime: 'immer' }),
+      showResults, showStart: !showResults, results, noResults: showResults && !res.length,
+      resultCount: plural(res.length, 'Treffer', 'Treffer'),
+      inboxCount: order.length,
+      teaserTitle: plural(order.length, 'KI-Vorschlag wartet', 'KI-Vorschläge warten') + ' auf dich',
+      teaserSub: high.length ? high.length + ' davon mit hoher Sicherheit, die bestätigst du mit einem Klick.' : 'Prüfe Namen, Kategorie und Tags und bestätige sie.',
+      rootCards: kids(null).map(card), recent,
+      // Inbox
+      inboxSub: order.length ? plural(order.length, 'Vorschlag', 'Vorschläge') + ' zum Prüfen · 2 Gegenstände warten noch auf die Analyse' : 'Keine offenen Vorschläge',
+      hasInbox: order.length > 0, inboxEmpty: order.length === 0, inboxList, cur,
+      catOpts: Object.keys(CAT),
+      listLabel: s.marked.length ? s.marked.length + ' markiert' : 'Alle markieren',
+      allChecked: order.length > 0 && order.every(i => s.marked.indexOf(i.id) >= 0),
+      toggleAll: () => { const all = order.every(i => s.marked.indexOf(i.id) >= 0); set({ marked: all ? [] : order.map(i => i.id) }); },
+      hasMarked: s.marked.length > 0, markedLabel: s.marked.length + ' markierte bestätigen',
+      confirmMarked: () => confirmIds(s.marked.slice(), plural(s.marked.length, 'Vorschlag', 'Vorschläge') + ' bestätigt'),
+      hasHigh: high.length > 0, highLabel: 'Alle mit hoher Sicherheit bestätigen (' + high.length + ')',
+      confirmHigh: () => confirmIds(high.map(i => i.id), plural(high.length, 'Vorschlag', 'Vorschläge') + ' bestätigt'),
+      confirmCur: () => { if (CI) confirmIds([CI.id], 'Bestätigt: ' + CI.name); },
+      skipCur: () => { if (CI) set({ skipped: s.skipped.filter(x => x !== CI.id).concat([CI.id]), inSel: nextAfter([CI.id]) }); },
+      reanalyze: () => this.say('Wird neu analysiert, mit deinen Änderungen als Hinweis'),
+      // Orte
+      treeRows, treeFilter: s.treeFilter, onTreeFilter: (e) => set({ treeFilter: e.target.value }),
+      oc, ocCrumbs, ocKids, hasOcKids: ocKids.length > 0, ocItems,
+      printThis: () => set({ page: 'labels', lblSel: OL.num ? [OL.id] : s.lblSel }),
+      // Detail
+      drawer: !!DI, dr, closeDrawer: () => set({ drawer: null }),
+      // Etiketten
+      lblRows, slots, startSlot: s.start,
+      lblCount: plural(selLocs.length, 'Ort ausgewählt', 'Orte ausgewählt'),
+      incStart: () => set({ start: Math.min(24, s.start + 1) }), decStart: () => set({ start: Math.max(1, s.start - 1) }),
+      selUntagged: () => set({ lblSel: numbered.filter(l => !l.tag).map(l => l.id) }), selNone: () => set({ lblSel: [] }),
+      pdfLabel: 'PDF erzeugen (' + selLocs.length + ')',
+      makePdf: () => this.say(selLocs.length ? 'PDF mit ' + plural(selLocs.length, 'Etikett', 'Etiketten') + ' wird erstellt' : 'Wähle mindestens einen Ort'),
+      // Einstellungen
+      sTabs, tAi: s.sTab === 'ki', tTypes: s.sTab === 'typen', tUsers: s.sTab === 'users', tSystem: s.sTab === 'system', tSimple: !!simple,
+      simpleTitle: simple ? simple[0] : '', simpleFields: simple ? simple[1].map(f => ({ label: f[0], value: f[1], hint: f[2] })) : [],
+      aiOn: s.aiOn, aiSw: sw(s.aiOn), toggleAi: () => set({ aiOn: !s.aiOn }),
+      batchOn: s.batchOn, batchSw: sw(s.batchOn), toggleBatch: () => set({ batchOn: !s.batchOn }),
+      testKey: () => this.say('Verbindung zu OpenRouter erfolgreich'),
+      typeRows: Object.keys(T).map(k => ({ name: T[k].name, color: T[k].color, tint: T[k].color + '1A', icon: T[k].icon, count: plural(L.filter(l => l.type === k).length, 'Ort', 'Orte') })),
+      users: [{ name: 'Kevin', user: 'kevin', initial: 'K', avBg: '#12181C', role: 'Administrator', last: 'gerade aktiv' }, { name: 'Lisa', user: 'lisa', initial: 'L', avBg: '#7C3AED', role: 'Mitglied', last: 'gestern' }],
+      devices: [{ dev: 'Android-Handy', user: 'Kevin', last: 'vor 2 Min. synchron' }, { dev: 'Android-Handy', user: 'Lisa', last: 'vor 3 Tagen synchron' }],
+      backups: [{ file: 'inventa-2026-12-10.zip', date: '10.12.2026, 03:00' }, { file: 'inventa-2026-12-09.zip', date: '09.12.2026, 03:00' }, { file: 'inventa-2026-12-08.zip', date: '08.12.2026, 03:00' }],
+      sysCounts: L.length + ' / ' + I.length,
+      // Toast
+      toast: s.toast, hasUndo: s.toastAct === 'undo',
+      undo: () => { const now = this.st(); set({ done: now.done.filter(d => now.lastDone.indexOf(d) < 0), lastDone: [], toast: null, inSel: now.lastDone[0] || now.inSel }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
