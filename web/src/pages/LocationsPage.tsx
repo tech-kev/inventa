@@ -3,266 +3,84 @@ import {
   type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
-  PointerSensor,
   KeyboardSensor,
+  MeasuringStrategy,
+  PointerSensor,
   pointerWithin,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImagePlus, MapPin, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import {
+  Camera,
+  CheckCircle2,
+  ExternalLink,
+  FolderInput,
+  ImagePlus,
+  MoreHorizontal,
+  Nfc,
+  Pencil,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { ItemGrid } from '@/components/ItemCard'
-import { ItemDialog } from '@/components/ItemDialog'
-import { LocationBadge, TypeIcon } from '@/components/LocationBadge'
+import { Card, Chip } from '@/components/kit'
+import { ItemTile } from '@/components/ItemTile'
+import { LocationNumber, TypeTile } from '@/components/LocationBadge'
 import { LocationFormDialog } from '@/components/LocationFormDialog'
 import { LocationTree } from '@/components/LocationTree'
+import { MoveDialog, type MoveTarget } from '@/components/MoveDialog'
 import { PhotoTile } from '@/components/PhotoTile'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Slider } from '@/components/ui/slider'
-import { useLocations, useTypeMap } from '@/hooks/queries'
-import { api, errorMessage } from '@/lib/api'
-import { itemTitle } from '@/lib/format'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useLocations, useLocationTypes, useTypeColor } from '@/hooks/queries'
+import { type UploadEntry, useBulkUpload } from '@/hooks/useBulkUpload'
+import { useItemPanel, useMove, useRefreshInventory } from '@/hooks/useInventory'
+import { api, errorMessage, photoUrl } from '@/lib/api'
+import { itemTitle, locationLabel, plural } from '@/lib/format'
+import { buildChildren, totals } from '@/lib/tree'
 import type { Item, Location, LocationDetail } from '@/lib/types'
+import { typeInk } from '@/lib/visual'
+import { cn } from '@/lib/utils'
 
-type MoveBody = { item_ids?: string[]; location_ids?: string[]; target_id: string | null }
-type MoveResult = { previous: { items: Record<string, string | null>; locations: Record<string, string | null> } }
+type Dragging = { kind: 'item'; item: Item } | { kind: 'location'; location: Location } | null
 
-export function useMove() {
-  const qc = useQueryClient()
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['locations'] })
-    qc.invalidateQueries({ queryKey: ['location'] })
-    qc.invalidateQueries({ queryKey: ['item'] })
-  }
-  return useMutation({
-    mutationFn: (body: MoveBody) => api.post<MoveResult>('/api/move', body),
-    onSuccess: (res, body) => {
-      refresh()
-      const undo = async () => {
-        // Group by previous parent and move back.
-        const groups = new Map<string | null, MoveBody>()
-        for (const [id, prev] of Object.entries(res.previous.items)) {
-          if (!groups.has(prev)) groups.set(prev, { item_ids: [], location_ids: [], target_id: prev })
-          groups.get(prev)!.item_ids!.push(id)
-        }
-        for (const [id, prev] of Object.entries(res.previous.locations)) {
-          if (!groups.has(prev)) groups.set(prev, { item_ids: [], location_ids: [], target_id: prev })
-          groups.get(prev)!.location_ids!.push(id)
-        }
-        try {
-          for (const g of groups.values()) await api.post('/api/move', g)
-          refresh()
-          toast.success('Rückgängig gemacht')
-        } catch (e) {
-          toast.error(errorMessage(e))
-        }
-      }
-      const n = (body.item_ids?.length ?? 0) + (body.location_ids?.length ?? 0)
-      toast.success(n === 1 ? 'Verschoben' : `${n} Einträge verschoben`, { action: { label: 'Rückgängig', onClick: undo } })
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  })
+/** Actions shared by the tree context menu, child cards and the header "…" menu. */
+interface LocationActions {
+  open: (loc: Location) => void
+  move: (loc: Location) => void
+  edit: (loc: Location) => void
+  addChild: (loc: Location) => void
+  label: (loc: Location) => void
+  remove: (loc: Location) => void
 }
 
-function LocationContent({ id, onOpenItem }: { id: string; onOpenItem: (item: Item) => void }) {
-  const qc = useQueryClient()
-  const navigate = useNavigate()
-  const types = useTypeMap()
-  const [size, setSize] = useState(() => Number(localStorage.getItem('inventa.gridSize') ?? 160))
-  const [editOpen, setEditOpen] = useState(false)
-  const [childOpen, setChildOpen] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const locPhotoRef = useRef<HTMLInputElement>(null)
-  const { data: loc, isLoading } = useQuery({
-    queryKey: ['location', id],
-    queryFn: () => api.get<LocationDetail>(`/api/locations/${id}`),
-  })
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['location', id] })
-    qc.invalidateQueries({ queryKey: ['locations'] })
-    qc.invalidateQueries({ queryKey: ['recent'] })
-  }
-  const addItems = useMutation({
-    mutationFn: async (files: File[]) => {
-      // One item per photo; the AI fills in the rest later.
-      for (const f of files) {
-        const item = await api.post<Item>('/api/items', { location_id: id })
-        const fd = new FormData()
-        fd.append('file', f)
-        await api.post(`/api/items/${item.id}/photos`, fd)
-      }
-      return files.length
-    },
-    onSuccess: (n) => {
-      refresh()
-      toast.success(n === 1 ? 'Gegenstand angelegt' : `${n} Gegenstände angelegt`)
-    },
-    onError: (e) => {
-      refresh()
-      toast.error(errorMessage(e))
-    },
-  })
-  const addBlank = useMutation({
-    mutationFn: () => api.post<Item>('/api/items', { location_id: id }),
-    onSuccess: (item) => {
-      refresh()
-      onOpenItem(item)
-    },
-  })
-  const uploadLocPhoto = useMutation({
-    mutationFn: (f: File) => {
-      const fd = new FormData()
-      fd.append('file', f)
-      return api.post(`/api/locations/${id}/photo`, fd)
-    },
-    onSuccess: refresh,
-    onError: (e) => toast.error(errorMessage(e)),
-  })
-  const remove = useMutation({
-    mutationFn: () => api.del(`/api/locations/${id}`),
-    onSuccess: () => {
-      toast.success('Ort gelöscht, Inhalt liegt jetzt eine Ebene höher')
-      qc.invalidateQueries({ queryKey: ['locations'] })
-      navigate(loc?.parent_id ? `/orte/${loc.parent_id}` : '/orte')
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  })
-
-  if (isLoading || !loc) return <div className="p-8 text-muted-foreground">Lädt …</div>
-  const type = loc.type_id ? types.get(loc.type_id) : undefined
-
+function locationMenu(loc: Location, a: LocationActions) {
   return (
-    <div className="space-y-6 p-6">
-      <nav aria-label="Pfad" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-        <Link to="/orte" className="hover:underline">Orte</Link>
-        {loc.path.slice(0, -1).map((p) => (
-          <span key={p.id} className="flex items-center gap-1">
-            <span aria-hidden>›</span>
-            <Link to={`/orte/${p.id}`} className="hover:underline">{p.name || p.number_label}</Link>
-          </span>
-        ))}
-      </nav>
-
-      <header className="flex flex-wrap items-start gap-5">
-        <button type="button" onClick={() => locPhotoRef.current?.click()} className="shrink-0 overflow-hidden rounded-xl border" aria-label="Foto des Orts ändern">
-          <PhotoTile photoId={loc.photo_id} alt={`Foto von ${loc.name}`} className="size-28" />
-        </button>
-        <input ref={locPhotoRef} type="file" accept="image/*" className="hidden" onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) uploadLocPhoto.mutate(f)
-          e.target.value = ''
-        }} />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-center gap-3">
-            <TypeIcon typeId={loc.type_id} size="lg" />
-            <span className="text-5xl font-black tracking-tight tabular-nums">{loc.number_label}</span>
-          </div>
-          <h1 className="text-2xl font-semibold">{loc.name || <em className="text-muted-foreground">ohne Namen</em>}</h1>
-          <p className="text-sm text-muted-foreground">
-            {type?.name ?? 'Ohne Typ'} · {loc.item_count} Gegenstände
-            {loc.nfc_uid && ' · NFC-Tag zugeordnet'}
-          </p>
-          {loc.note && <p className="text-sm whitespace-pre-wrap">{loc.note}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => fileRef.current?.click()} disabled={addItems.isPending}>
-            <ImagePlus className="size-4" /> Fotos hinzufügen
-          </Button>
-          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => {
-            const files = [...(e.target.files ?? [])]
-            if (files.length) addItems.mutate(files)
-            e.target.value = ''
-          }} />
-          <Button variant="outline" onClick={() => setChildOpen(true)}>
-            <Plus className="size-4" /> Unterort
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Weitere Aktionen">
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setEditOpen(true)}>
-                <Pencil className="size-4" /> Bearbeiten
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => addBlank.mutate()}>
-                <Plus className="size-4" /> Gegenstand ohne Foto
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to={`/etiketten?orte=${loc.id}`}>
-                  <MapPin className="size-4" /> Etikett drucken
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => {
-                  if (confirm(`${loc.number_label} löschen? Unterorte und Gegenstände wandern eine Ebene nach oben.`)) remove.mutate()
-                }}
-              >
-                <Trash2 className="size-4" /> Löschen
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-
-      {loc.children.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Unterorte</h2>
-          <div className="flex flex-wrap gap-2">
-            {loc.children.map((c) => (
-              <Link key={c.id} to={`/orte/${c.id}`} className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 hover:bg-muted">
-                <LocationBadge typeId={c.type_id} numberLabel={c.number_label} name={c.name} size="sm" />
-                <span className="text-xs text-muted-foreground">{c.item_count}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section>
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold text-muted-foreground">Gegenstände</h2>
-          {loc.items.length > 0 && (
-            <div className="flex w-48 items-center gap-2">
-              <span className="text-xs text-muted-foreground">Größe</span>
-              <Slider
-                min={100}
-                max={320}
-                step={20}
-                value={[size]}
-                onValueChange={([v]) => {
-                  setSize(v)
-                  localStorage.setItem('inventa.gridSize', String(v))
-                }}
-                aria-label="Größe der Vorschaubilder"
-              />
-            </div>
-          )}
-        </div>
-        {loc.items.length ? (
-          <ItemGrid items={loc.items} onOpen={onOpenItem} size={size} draggable />
-        ) : (
-          <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-            Hier liegt noch nichts. Lade Fotos hoch oder erfasse Gegenstände mit der App.
-          </p>
-        )}
-      </section>
-
-      <LocationFormDialog open={editOpen} onOpenChange={setEditOpen} location={loc} />
-      <LocationFormDialog open={childOpen} onOpenChange={setChildOpen} defaultParentId={loc.id} onSaved={(l) => navigate(`/orte/${l.id}`)} />
-    </div>
+    <>
+      <ContextMenuItem onSelect={() => a.open(loc)}><ExternalLink /> Öffnen</ContextMenuItem>
+      <ContextMenuItem onSelect={() => a.move(loc)}><FolderInput /> Verschieben nach …</ContextMenuItem>
+      <ContextMenuItem onSelect={() => a.edit(loc)}><Pencil /> Bearbeiten</ContextMenuItem>
+      <ContextMenuItem onSelect={() => a.addChild(loc)}><Plus /> Unterort anlegen</ContextMenuItem>
+      <ContextMenuItem onSelect={() => a.label(loc)}><Tag /> Etikett drucken</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem variant="destructive" onSelect={() => a.remove(loc)}><Trash2 /> Löschen</ContextMenuItem>
+    </>
   )
 }
 
 export function LocationsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const qc = useQueryClient()
+  const panel = useItemPanel()
   const [params, setParams] = useSearchParams()
   useEffect(() => {
     if (params.get('tag') === 'unbekannt') {
@@ -272,15 +90,38 @@ export function LocationsPage() {
   }, [params, setParams])
   const { data: locations = [], isLoading } = useLocations()
   const move = useMove()
-  const [dragging, setDragging] = useState<{ kind: 'item'; item: Item } | { kind: 'location'; location: Location } | null>(null)
-  const [newOpen, setNewOpen] = useState(false)
-  const [openItem, setOpenItem] = useState<string | null>(null)
+  const [dragging, setDragging] = useState<Dragging>(null)
+  const [treeFilter, setTreeFilter] = useState('')
+  const [form, setForm] = useState<{ location?: Location; parentId?: string | null } | null>(null)
+  const [moving, setMoving] = useState<MoveTarget | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor))
 
-  const onDragStart = (e: DragStartEvent) => setDragging(e.active.data.current as typeof dragging)
+  const remove = useMutation({
+    mutationFn: (loc: Location) => api.del(`/api/locations/${loc.id}`),
+    onSuccess: (_, loc) => {
+      toast('Ort gelöscht, Inhalt liegt jetzt eine Ebene höher')
+      qc.invalidateQueries({ queryKey: ['locations'] })
+      qc.invalidateQueries({ queryKey: ['location'] })
+      if (loc.id === id) navigate(loc.parent_id ? `/orte/${loc.parent_id}` : '/orte')
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  const actions: LocationActions = {
+    open: (loc) => navigate(`/orte/${loc.id}`),
+    move: (loc) => setMoving({ kind: 'location', id: loc.id, label: locationLabel(loc), current: loc.parent_id }),
+    edit: (loc) => setForm({ location: loc }),
+    addChild: (loc) => setForm({ parentId: loc.id }),
+    label: (loc) => navigate(`/etiketten?orte=${loc.id}`),
+    remove: (loc) => {
+      if (confirm(`${locationLabel(loc)} löschen? Unterorte und Gegenstände wandern eine Ebene nach oben.`)) remove.mutate(loc)
+    },
+  }
+
+  const onDragStart = (e: DragStartEvent) => setDragging(e.active.data.current as Dragging)
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null)
-    const src = e.active.data.current as typeof dragging
+    const src = e.active.data.current as Dragging
     const over = e.over?.data.current as { kind: 'location'; location: Location } | { kind: 'root' } | undefined
     if (!src || !over) return
     const target = over.kind === 'root' ? null : over.location.id
@@ -294,48 +135,344 @@ export function LocationsPage() {
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
-      <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[minmax(260px,340px)_1fr]">
-        <aside className="flex min-h-0 flex-col border-r">
-          <div className="flex items-center justify-between border-b p-3">
-            <h1 className="font-semibold">Orte</h1>
-            <Button size="sm" onClick={() => setNewOpen(true)}>
-              <Plus className="size-4" /> Neuer Ort
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+      <div className="flex flex-wrap items-start gap-5">
+        <Card className="flex max-w-full flex-[1_1_280px] flex-col gap-2 px-2 pt-4 pb-3 md:max-w-[340px]">
+          <div className="flex items-center gap-2 px-2">
+            <h1 className="flex-1 text-xl font-bold">Orte</h1>
+            <Button size="sm" className="h-9 rounded-full px-3 text-sm" onClick={() => setForm({ parentId: id ?? null })}>
+              <Plus strokeWidth={2.5} /> Neuer Ort
             </Button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {isLoading ? null : locations.length ? (
-              <LocationTree locations={locations} selectedId={id ?? null} onSelect={(lid) => navigate(`/orte/${lid}`)} dragActive={!!dragging} />
-            ) : (
-              <p className="p-4 text-sm text-muted-foreground">Noch keine Orte. Lege mit „Neuer Ort“ den ersten an, zum Beispiel „Keller“.</p>
+          <label className="mx-2 my-1 flex h-10 items-center gap-2 rounded-[12px] border border-border-strong px-3 text-muted-foreground focus-within:border-primary">
+            <Search className="size-4 shrink-0" aria-hidden />
+            <input aria-label="Orte filtern" placeholder="Orte filtern …" value={treeFilter} onChange={(e) => setTreeFilter(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" />
+            {treeFilter && (
+              <button type="button" aria-label="Filter leeren" onClick={() => setTreeFilter('')} className="cursor-pointer text-muted-foreground hover:text-foreground">
+                <X className="size-4" aria-hidden />
+              </button>
             )}
-          </div>
-        </aside>
-        <main className="min-h-0 overflow-y-auto">
-          {id ? (
-            <LocationContent id={id} onOpenItem={(it) => setOpenItem(it.id)} />
+          </label>
+          {isLoading ? null : locations.length ? (
+            <LocationTree
+              locations={locations}
+              selectedId={id ?? null}
+              onSelect={(lid) => navigate(`/orte/${lid}`)}
+              dragActive={!!dragging}
+              filter={treeFilter}
+              menuFor={(loc) => locationMenu(loc, actions)}
+            />
           ) : (
-            <div className="flex h-full items-center justify-center p-8 text-center text-muted-foreground">
-              Wähle links einen Ort. Gegenstände und Orte kannst du per Drag & Drop im Baum verschieben.
-            </div>
+            <p className="p-3 text-sm text-muted-foreground">Noch keine Orte. Lege mit „Neuer Ort“ den ersten an, zum Beispiel „Keller“.</p>
           )}
-        </main>
+          <p className="mx-2 mt-1 text-xs text-muted-foreground">Orte und Gegenstände per Drag &amp; Drop verschieben. Rechtsklick für weitere Aktionen.</p>
+        </Card>
+
+        <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-5">
+          {id ? (
+            <LocationContent key={id} id={id} actions={actions} onOpenItem={(it) => panel.open(it.id)} onMoveItem={(it) =>
+              setMoving({ kind: 'item', id: it.id, label: itemTitle(it), current: it.location_id })} />
+          ) : (
+            <Overview locations={locations} />
+          )}
+        </div>
       </div>
       <DragOverlay dropAnimation={null}>
         {dragging?.kind === 'item' && (
-          <div className="w-24 overflow-hidden rounded-lg border bg-card opacity-90 shadow-xl">
-            <PhotoTile photoId={dragging.item.photos[0]?.id} alt="" className="aspect-square w-full" />
-            <div className="truncate p-1.5 text-xs">{itemTitle(dragging.item)}</div>
+          <div className="w-28 overflow-hidden rounded-[16px] bg-card opacity-95 shadow-xl">
+            <PhotoTile photoId={dragging.item.photos[0]?.id} alt="" category={dragging.item.category} className="aspect-square w-full" />
+            <div className="truncate p-2 text-xs font-semibold">{itemTitle(dragging.item)}</div>
           </div>
         )}
         {dragging?.kind === 'location' && (
-          <div className="rounded-md border bg-card px-3 py-2 shadow-xl">
-            <LocationBadge typeId={dragging.location.type_id} numberLabel={dragging.location.number_label} name={dragging.location.name} size="sm" />
+          <div className="flex items-center gap-2 rounded-[10px] bg-card px-3 py-2 shadow-xl">
+            <TypeTile typeId={dragging.location.type_id} size={28} />
+            <LocationNumber typeId={dragging.location.type_id} label={dragging.location.number_label} />
+            <span className="text-sm">{dragging.location.name}</span>
           </div>
         )}
       </DragOverlay>
-      <LocationFormDialog open={newOpen} onOpenChange={setNewOpen} defaultParentId={id ?? null} onSaved={(l) => navigate(`/orte/${l.id}`)} />
-      <ItemDialog itemId={openItem} onClose={() => setOpenItem(null)} />
+      <LocationFormDialog
+        open={!!form}
+        onOpenChange={(o) => !o && setForm(null)}
+        location={form?.location}
+        defaultParentId={form?.parentId ?? null}
+        onSaved={(l) => !form?.location && navigate(`/orte/${l.id}`)}
+      />
+      <MoveDialog target={moving} onClose={() => setMoving(null)} />
     </DndContext>
+  )
+}
+
+/** Without a selection: the top-level locations as cards. */
+function Overview({ locations }: { locations: Location[] }) {
+  const children = useMemo(() => buildChildren(locations), [locations])
+  const counts = useMemo(() => totals(children), [children])
+  const roots = children.get(null) ?? []
+  return (
+    <>
+      <Card className="flex flex-col gap-1 p-6">
+        <h2 className="text-xl font-bold">Alle Orte</h2>
+        <p className="text-sm text-muted-foreground">
+          Wähle links einen Ort. Gegenstände und Orte verschiebst du per Drag &amp; Drop im Baum oder über „Verschieben nach …“ im Rechtsklick-Menü.
+        </p>
+      </Card>
+      {roots.length > 0 && <ChildCards locations={roots} tree={children} counts={counts} title="Oberste Ebene" />}
+    </>
+  )
+}
+
+function ChildCards({ locations, tree, counts, title, menuFor }: {
+  locations: Location[]
+  tree: Map<string | null, Location[]>
+  counts: Map<string, number>
+  title: string
+  menuFor?: (loc: Location) => ReactNode
+}) {
+  const { data: types = [] } = useLocationTypes()
+  const typeName = new Map(types.map((t) => [t.id, t.name]))
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-base font-bold">{title}</h2>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-3">
+        {locations.map((c) => {
+          const kids = tree.get(c.id)?.length ?? 0
+          const meta = [typeName.get(c.type_id ?? '') ?? 'Ohne Typ', ...(kids ? [plural(kids, 'Unterort', 'Unterorte')] : []), plural(counts.get(c.id) ?? 0, 'Gegenstand', 'Gegenstände')]
+          return <ChildCard key={c.id} loc={c} meta={meta.join(' · ')} menu={menuFor?.(c)} />
+        })}
+      </div>
+    </section>
+  )
+}
+
+function ChildCard({ loc, meta, menu }: { loc: Location; meta: string; menu?: ReactNode }) {
+  const card = (
+    <Link to={`/orte/${loc.id}`} className="flex items-center gap-3 rounded-[16px] bg-card p-3.5 shadow-card hover:bg-subtle">
+      <TypeTile typeId={loc.type_id} size={40} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <LocationNumber typeId={loc.type_id} label={loc.number_label} className="text-sm" />
+          <span className="truncate text-sm font-semibold">{loc.name}</span>
+        </span>
+        <span className="text-xs text-muted-foreground">{meta}</span>
+      </span>
+    </Link>
+  )
+  if (!menu) return card
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
+      <ContextMenuContent>{menu}</ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function LocationContent({ id, actions, onOpenItem, onMoveItem }: {
+  id: string
+  actions: LocationActions
+  onOpenItem: (item: Item) => void
+  onMoveItem: (item: Item) => void
+}) {
+  const navigate = useNavigate()
+  const refresh = useRefreshInventory()
+  const { data: locations = [] } = useLocations()
+  const { data: types = [] } = useLocationTypes()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const locPhotoRef = useRef<HTMLInputElement>(null)
+  const [dropActive, setDropActive] = useState(false)
+  const upload = useBulkUpload(id)
+  const { data: loc, isLoading, error } = useQuery({
+    queryKey: ['location', id],
+    queryFn: () => api.get<LocationDetail>(`/api/locations/${id}`),
+  })
+  const color = useTypeColor(loc?.type_id)
+  const children = useMemo(() => buildChildren(locations), [locations])
+  const counts = useMemo(() => totals(children), [children])
+
+  const addBlank = useMutation({
+    mutationFn: () => api.post<Item>('/api/items', { location_id: id }),
+    onSuccess: (item) => {
+      refresh()
+      onOpenItem(item)
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const uploadLocPhoto = useMutation({
+    mutationFn: (f: File) => {
+      const fd = new FormData()
+      fd.append('file', f)
+      return api.post(`/api/locations/${id}/photo`, fd)
+    },
+    onSuccess: () => {
+      refresh()
+      toast('Foto des Orts gespeichert')
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  if (error) return <Card className="p-6 text-sm text-danger">{errorMessage(error)}</Card>
+  if (isLoading || !loc) return <Card className="p-6 text-sm text-muted-foreground">Lädt …</Card>
+  const type = loc.type_id ? types.find((t) => t.id === loc.type_id) : undefined
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  const dropProps = {
+    onDragOver: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setDropActive(true)
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropActive(false)
+    },
+    onDrop: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      setDropActive(false)
+      upload.start([...e.dataTransfer.files])
+    },
+  }
+  const ancestors = loc.path.slice(0, -1)
+
+  return (
+    <div className="flex flex-col gap-5" {...dropProps}>
+      <nav aria-label="Pfad" className="flex flex-wrap items-center gap-0.5">
+        <Link to="/orte" className="flex h-8 items-center px-1.5 text-sm font-semibold text-primary hover:underline">Orte</Link>
+        {ancestors.map((p) => (
+          <span key={p.id} className="flex items-center gap-0.5">
+            <span aria-hidden className="text-muted-foreground">›</span>
+            <Link to={`/orte/${p.id}`} className="flex h-8 items-center px-1.5 text-sm font-semibold text-primary hover:underline">{locationLabel(p)}</Link>
+          </span>
+        ))}
+      </nav>
+
+      <Card className="flex flex-wrap items-start gap-5 rounded-[24px] p-6">
+        <div className="flex min-w-0 flex-[1_1_320px] items-center gap-5">
+          <TypeTile typeId={loc.type_id} size={72} />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <span className="text-[40px] leading-[44px] font-extrabold tracking-[-1px] tabular-nums" style={{ color: typeInk(color) }}>{loc.number_label}</span>
+              <h1 className={cn('min-w-0 text-[28px] leading-[34px] font-bold break-words', !loc.name && 'text-muted-foreground italic')}>{loc.name || 'ohne Namen'}</h1>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Chip>{type?.name ?? 'Ohne Typ'}</Chip>
+              <Chip tone={loc.nfc_uid ? 'success' : 'warn'}>
+                <Nfc className="size-[13px]" strokeWidth={2.25} aria-hidden />
+                {loc.nfc_uid ? 'NFC-Tag zugeordnet' : 'Noch kein Tag'}
+              </Chip>
+              <Chip>{plural(loc.items.length, 'Gegenstand', 'Gegenstände')}</Chip>
+            </div>
+            {loc.note && <p className="text-sm whitespace-pre-wrap text-muted-foreground">{loc.note}</p>}
+          </div>
+          {loc.photo_id && (
+            <a href={photoUrl(loc.photo_id, 'original')} target="_blank" rel="noreferrer" className="ml-auto shrink-0" aria-label="Foto des Orts öffnen">
+              <img src={photoUrl(loc.photo_id)} alt={`Foto von ${loc.name || loc.number_label}`} className="size-[72px] rounded-[20px] object-cover" />
+            </a>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => fileRef.current?.click()}>
+            <Upload className="size-[18px]" /> Fotos hochladen
+          </Button>
+          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => {
+            const files = [...(e.target.files ?? [])]
+            if (files.length) upload.start(files)
+            e.target.value = ''
+          }} />
+          <Button variant="tonal" className="px-3.5" onClick={() => actions.addChild(loc)}>
+            <Plus strokeWidth={2.5} /> Unterort
+          </Button>
+          <Button variant="tonal" className="px-3.5" onClick={() => navigate(`/etiketten?orte=${loc.id}`)}>
+            <Tag /> Etikett
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" className="border-border-strong" aria-label="Weitere Aktionen">
+                <MoreHorizontal className="size-[18px]" strokeWidth={3} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => actions.edit(loc)}><Pencil /> Bearbeiten</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => actions.move(loc)}><FolderInput /> Verschieben nach …</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => locPhotoRef.current?.click()}><Camera /> {loc.photo_id ? 'Foto des Orts ersetzen' : 'Foto des Orts hochladen'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => addBlank.mutate()}><ImagePlus /> Gegenstand ohne Foto</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(loc)}><Trash2 /> Löschen</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <input ref={locPhotoRef} type="file" accept="image/*" className="hidden" onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) uploadLocPhoto.mutate(f)
+            e.target.value = ''
+          }} />
+        </div>
+      </Card>
+
+      {upload.entries.length > 0 && <UploadProgress entries={upload.entries} onClear={upload.clear} />}
+
+      {loc.children.length > 0 && (
+        <ChildCards locations={loc.children} tree={children} counts={counts} title="Unterorte" menuFor={(c) => locationMenu(c, actions)} />
+      )}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="flex-1 text-base font-bold">Gegenstände</h2>
+          <span className="text-xs text-muted-foreground">Gegenstand auf einen Ort im Baum ziehen = verschieben</span>
+        </div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(168px,100%),1fr))] gap-4">
+          {loc.items.map((it) => (
+            <ItemTile
+              key={it.id}
+              item={it}
+              onOpen={onOpenItem}
+              draggable
+              menu={
+                <>
+                  <ContextMenuItem onSelect={() => onOpenItem(it)}><ExternalLink /> Öffnen</ContextMenuItem>
+                  <ContextMenuItem onSelect={() => onMoveItem(it)}><FolderInput /> Verschieben nach …</ContextMenuItem>
+                </>
+              }
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className={cn(
+              'flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-[16px] border-2 border-dashed p-3 text-center text-muted-foreground transition-colors hover:bg-card',
+              dropActive ? 'border-primary bg-highlight text-tonal-foreground' : 'border-grip',
+            )}
+          >
+            <Upload className="size-7" strokeWidth={1.75} aria-hidden />
+            <span className="text-xs leading-4">Fotos hierher ziehen: ein Foto = ein Gegenstand</span>
+            <span className="text-xs leading-4 opacity-80">max. {upload.maxMb} MB pro Bild</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function UploadProgress({ entries, onClear }: { entries: UploadEntry[]; onClear: () => void }) {
+  const done = entries.filter((e) => e.state === 'done').length
+  const running = entries.some((e) => e.state === 'uploading' || e.state === 'waiting')
+  return (
+    <Card className="flex flex-col gap-3 p-5" aria-live="polite">
+      <div className="flex items-center gap-3">
+        <h2 className="flex-1 text-base font-bold">Upload: {done} von {entries.length} fertig</h2>
+        {!running && <Button variant="ghost" size="xs" onClick={onClear}>Ausblenden</Button>}
+      </div>
+      <ul className="flex flex-col gap-2">
+        {entries.map((e) => (
+          <li key={e.key} className="flex items-center gap-3 text-sm">
+            <span className="min-w-0 flex-[0_1_220px] truncate" title={e.name}>{e.name}</span>
+            <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={e.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(e.progress * 100)}>
+              <span className={cn('block h-full rounded-full transition-[width]', e.state === 'error' ? 'bg-danger' : 'bg-primary')} style={{ width: `${Math.round((e.state === 'error' ? 1 : e.progress) * 100)}%` }} />
+            </span>
+            <span className={cn('w-28 shrink-0 text-right text-xs', e.state === 'error' ? 'text-danger' : 'text-muted-foreground')} title={e.error}>
+              {e.state === 'done' ? <CheckCircle2 className="ml-auto size-4 text-conf-high" aria-label="fertig" /> : e.state === 'error' ? 'Fehler' : e.state === 'waiting' ? 'wartet' : `${Math.round(e.progress * 100)} %`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
