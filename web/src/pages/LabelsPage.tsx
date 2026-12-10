@@ -1,19 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Download, Printer } from 'lucide-react'
+import { Printer, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { Card, Chip, Field, PageHeader, Stepper } from '@/components/kit'
 import { LabelSheet } from '@/components/LabelSheet'
-import { TypeIcon } from '@/components/LocationBadge'
-import { locationPathMap } from '@/components/LocationPicker'
+import { LocationNumber, TypeTile } from '@/components/LocationBadge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useLocations, useMe } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
+import { plural } from '@/lib/format'
+import { locationPathMap } from '@/lib/tree'
 import type { Location } from '@/lib/types'
 import { LayoutEditor } from './settings/LabelsTab'
 import type { LabelLayout } from './settings/useSettings'
@@ -35,21 +33,20 @@ export function LabelsPage() {
   const [custom, setCustom] = useState<LabelLayout | null>(null)
   const [start, setStart] = useState(1)
   const [twice, setTwice] = useState(false)
+  const [outline, setOutline] = useState(false)
 
   const templates = settings?.templates ?? {}
   const tpl = template ?? settings?.default ?? 'a4_70x37'
   const layout: LabelLayout = tpl === 'custom' ? (custom ?? settings?.custom ?? DEFAULT_CUSTOM) : (templates[tpl] ?? DEFAULT_CUSTOM)
-  const per = layout.cols * layout.rows
+  const per = Math.max(1, layout.cols * layout.rows)
+  const startPos = Math.min(Math.max(start, 1), per)
 
-  const visible = locations.filter((l) => {
-    const q = filter.trim().toLowerCase()
-    return !q || (paths.get(l.id) ?? '').toLowerCase().includes(q) || String(l.number) === q.replace(/^#0*/, '')
-  })
+  const q = filter.trim().toLowerCase()
+  const visible = locations.filter((l) => !q || (paths.get(l.id) ?? '').toLowerCase().includes(q) || String(l.number) === q.replace(/^#0*/, ''))
   const chosen = locations.filter((l) => selected.has(l.id))
   const sequence: Location[] = chosen.flatMap((l) => (twice ? [l, l] : [l]))
   const sheets: (Location | 'skip' | null)[][] = []
-  const startIdx = Math.min(Math.max(start, 1), per) - 1
-  const all: (Location | 'skip')[] = [...Array<'skip'>(startIdx).fill('skip'), ...sequence]
+  const all: (Location | 'skip')[] = [...Array<'skip'>(startPos - 1).fill('skip'), ...sequence]
   for (let i = 0; i < Math.max(all.length, 1); i += per) {
     const page: (Location | 'skip' | null)[] = all.slice(i, i + per)
     while (page.length < per) page.push(null)
@@ -61,18 +58,29 @@ export function LabelsPage() {
       const res = await fetch('/api/labels/pdf', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-inventa-csrf': '1' },
-        body: JSON.stringify({ location_ids: chosen.map((l) => l.id), template: tpl, custom: tpl === 'custom' ? layout : null, start_position: start, copies: twice ? 2 : 1 }),
+        body: JSON.stringify({
+          location_ids: chosen.map((l) => l.id),
+          template: tpl,
+          custom: tpl === 'custom' ? layout : null,
+          start_position: startPos,
+          copies: twice ? 2 : 1,
+          outline,
+        }),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? 'PDF konnte nicht erzeugt werden.')
       return res.blob()
     },
     onSuccess: (blob) => {
       const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'inventa-etiketten.pdf'
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      // Open in a new tab; if a popup blocker refuses, download instead.
+      if (!window.open(url, '_blank')) {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'inventa-etiketten.pdf'
+        a.click()
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      toast(`PDF mit ${plural(sequence.length, 'Etikett', 'Etiketten')} erstellt`)
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
@@ -86,76 +94,88 @@ export function LabelsPage() {
     })
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[360px_1fr]">
-      <aside className="flex min-h-0 flex-col border-r">
-        <div className="space-y-2 border-b p-3">
-          <h1 className="font-semibold">Etiketten</h1>
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Orte filtern …" aria-label="Orte filtern" />
-          <div className="flex gap-2 text-sm">
-            <Button variant="outline" size="sm" onClick={() => setSelected((s) => new Set([...s, ...visible.map((l) => l.id)]))}>
-              Alle sichtbaren
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
-              Keine
-            </Button>
-            <span className="ml-auto self-center text-muted-foreground">{selected.size} gewählt</span>
-          </div>
-        </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-          {visible.map((l) => (
-            <li key={l.id}>
-              <label className="flex h-10 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-muted">
-                <Checkbox checked={selected.has(l.id)} onCheckedChange={() => toggle(l.id)} />
-                <TypeIcon typeId={l.type_id} size="sm" />
-                <span className="text-sm font-extrabold tabular-nums">{l.number_label}</span>
-                <span className="truncate text-sm">{paths.get(l.id)?.replace(`${l.number_label} `, '')}</span>
-              </label>
-            </li>
-          ))}
-          {!locations.length && <li className="p-3 text-sm text-muted-foreground">Noch keine Orte vorhanden.</li>}
-        </ul>
-      </aside>
-      <main className="min-h-0 space-y-6 overflow-y-auto p-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="space-y-1.5">
-            <Label>Bogen</Label>
-            <Select value={tpl} onValueChange={setTemplate}>
-              <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {Object.entries(templates).map(([k, t]) => (
-                  <SelectItem key={k} value={k}>{t.name}</SelectItem>
-                ))}
-                <SelectItem value="custom">Eigene Maße</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="start">Start bei Etikett</Label>
-            <Input id="start" type="number" min={1} max={per} value={start} onChange={(e) => setStart(Number(e.target.value) || 1)} className="w-24" />
-          </div>
-          <div className="flex h-9 items-center gap-2">
-            <Switch id="twice" checked={twice} onCheckedChange={setTwice} />
-            <Label htmlFor="twice">2× pro Ort (Stirnseite und Deckel)</Label>
-          </div>
-          <Button className="ml-auto" size="lg" onClick={() => pdf.mutate()} disabled={!chosen.length || pdf.isPending}>
-            <Download className="size-4" /> PDF herunterladen
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Etiketten"
+        subtitle="QR-Etiketten für Orte drucken. Jeder Code öffnet den Ort in der App."
+        actions={
+          <Button size="lg" className="rounded-full shadow-primary" onClick={() => (chosen.length ? pdf.mutate() : toast.error('Wähle mindestens einen Ort'))} disabled={pdf.isPending}>
+            <Printer className="size-[18px]" /> PDF erzeugen ({chosen.length})
           </Button>
-        </div>
-        {tpl === 'custom' && <LayoutEditor value={layout} onChange={setCustom} />}
-        {!chosen.length && (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <Printer className="size-4" /> Wähle links die Orte, für die du Etiketten drucken willst.
+        }
+      />
+      <div className="flex flex-wrap items-start gap-5">
+        <Card className="max-w-full flex-[1_1_300px] overflow-hidden md:max-w-[400px]">
+          <div className="flex flex-col gap-3 border-b border-divider p-4">
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-base font-bold whitespace-nowrap" aria-live="polite">{plural(selected.size, 'Ort ausgewählt', 'Orte ausgewählt')}</span>
+              <Button variant="tonal" size="xs" className="rounded-full" onClick={() => setSelected(new Set(locations.filter((l) => !l.nfc_uid).map((l) => l.id)))}>
+                Alle ohne Tag
+              </Button>
+              <Button variant="link" size="xs" className="h-8 text-xs" onClick={() => setSelected(new Set())}>Keine</Button>
+            </div>
+            <label className="flex h-10 items-center gap-2 rounded-[12px] border border-border-strong px-3 text-muted-foreground focus-within:border-primary">
+              <Search className="size-4 shrink-0" aria-hidden />
+              <input aria-label="Orte filtern" placeholder="Orte filtern …" value={filter} onChange={(e) => setFilter(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" />
+              {filter && (
+                <button type="button" aria-label="Filter leeren" onClick={() => setFilter('')} className="cursor-pointer hover:text-foreground">
+                  <X className="size-4" aria-hidden />
+                </button>
+              )}
+            </label>
+          </div>
+          <ul className="max-h-[70vh] overflow-y-auto">
+            {visible.map((l) => (
+              <li key={l.id}>
+                <label className="flex cursor-pointer items-center gap-3 border-b border-divider px-4 py-2.5 hover:bg-subtle">
+                  <input type="checkbox" className="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l.id)} />
+                  <TypeTile typeId={l.type_id} size={28} />
+                  <LocationNumber typeId={l.type_id} label={l.number_label} className="text-sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm" title={paths.get(l.id)}>{l.name || <em className="text-muted-foreground">ohne Namen</em>}</span>
+                  <Chip tone={l.nfc_uid ? 'success' : 'warn'} className="h-[22px] px-2">{l.nfc_uid ? 'NFC' : 'ohne Tag'}</Chip>
+                </label>
+              </li>
+            ))}
+            {!locations.length && <li className="p-4 text-sm text-muted-foreground">Noch keine Orte vorhanden.</li>}
+            {!!locations.length && !visible.length && <li className="p-4 text-sm text-muted-foreground">Kein Ort passt zum Filter.</li>}
+          </ul>
+        </Card>
+
+        <Card className="flex min-w-0 flex-[999_1_480px] flex-col gap-5 rounded-[24px] p-6">
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="Bogen" className="flex-[1_1_240px]">
+              <select className="field-input" value={tpl} onChange={(e) => setTemplate(e.target.value)}>
+                {Object.entries(templates).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}
+                <option value="custom">Eigene Maße</option>
+              </select>
+            </Field>
+            <Field as="div" label="Start bei Etikett">
+              <Stepper value={startPos} min={1} max={per} onChange={setStart} decLabel="Früher starten" incLabel="Später starten" />
+            </Field>
+          </div>
+          <span className="text-xs text-muted-foreground">Bereits benutzte Felder eines angefangenen Bogens überspringst du mit „Start bei Etikett“.</span>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <label className="flex items-center gap-3 text-sm">
+              <Switch checked={twice} onCheckedChange={setTwice} aria-label="2× pro Ort" />
+              2× pro Ort (Stirnseite und Deckel)
+            </label>
+            <label className="flex items-center gap-3 text-sm">
+              <Switch checked={outline} onCheckedChange={setOutline} aria-label="Rahmen drucken" />
+              Rahmen um jedes Etikett drucken
+            </label>
+          </div>
+          {tpl === 'custom' && <LayoutEditor value={layout} onChange={setCustom} />}
+          <div className="flex flex-col items-center gap-4 rounded-[16px] bg-sheet p-6">
+            {sheets.map((cells, i) => (
+              <LabelSheet key={i} index={i} layout={layout} cells={cells} baseUrl={me?.base_url ?? ''} outline={outline} />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {plural(sequence.length, 'Etikett', 'Etiketten')} auf {plural(sheets.length, 'Bogen', 'Bögen')}. Grau: bereits benutzte Felder. Beim Drucken „Tatsächliche Größe“ (100 %) wählen.
           </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          {sequence.length} Etiketten auf {sheets.length} {sheets.length === 1 ? 'Bogen' : 'Bögen'}. Grau: bereits benutzte Felder. Beim Drucken „Tatsächliche Größe“ (100 %) wählen.
-        </p>
-        <div className="grid max-w-6xl gap-6 [grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr))]">
-          {sheets.map((cells, i) => (
-            <LabelSheet key={i} layout={layout} cells={cells} baseUrl={me?.base_url ?? ''} />
-          ))}
-        </div>
-      </main>
+        </Card>
+      </div>
     </div>
   )
 }
