@@ -8,11 +8,13 @@ to LIKE on the indexed columns.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
+from datetime import timedelta
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from ..models import Item, Location
+from ..models import Item, Location, utcnow
 from . import locations as loc_svc
 
 FTS_COLUMNS = ("name", "description", "category", "tags", "synonyms", "note", "path")
@@ -97,6 +99,63 @@ def search_items(db: Session, query: str, limit: int = 50, location_ids: set[str
         )
         ids = [i for i in ids if i in allowed]
     return ids
+
+
+@dataclass
+class ItemFilter:
+    """Optional filters of the web search. Empty lists / None mean "no filter"."""
+
+    categories: list[str] = field(default_factory=list)
+    area_ids: list[str] = field(default_factory=list)  # top-level locations, incl. their subtree
+    status: str | None = None  # "confirmed" | "open"
+    since_days: int | None = None
+    location_id: str | None = None  # subtree scope
+
+    def active(self) -> bool:
+        return bool(self.categories or self.area_ids or self.status or self.since_days or self.location_id)
+
+
+# Items without open AI work count as confirmed: hand-made items ("new") included.
+STATUS_FILTER = {"confirmed": ("confirmed", "new"), "open": ("suggested",)}
+
+
+def filter_statement(db: Session, f: ItemFilter):
+    """SELECT Item.id for all non-deleted items matching `f`."""
+    stmt = select(Item.id).where(Item.deleted_at.is_(None))
+    if f.categories:
+        stmt = stmt.where(Item.category.in_(f.categories))
+    if f.status in STATUS_FILTER:
+        stmt = stmt.where(Item.status.in_(STATUS_FILTER[f.status]))
+    if f.since_days:
+        stmt = stmt.where(Item.created_at >= utcnow() - timedelta(days=f.since_days))
+    if f.area_ids:
+        stmt = stmt.where(Item.location_id.in_(loc_svc.descendant_ids(db, set(f.area_ids))))
+    if f.location_id:
+        stmt = stmt.where(Item.location_id.in_(loc_svc.descendant_ids(db, {f.location_id})))
+    return stmt
+
+
+def filtered_items(db: Session, query: str, f: ItemFilter, limit: int = 50) -> list[str]:
+    """Search plus filters. Without a query, the newest matching items come first."""
+    if not query.strip():
+        if not f.active():
+            return []
+        stmt = filter_statement(db, f).order_by(Item.created_at.desc()).limit(limit)
+        return list(db.scalars(stmt))
+    if not f.active():
+        return search_items(db, query, limit=limit)
+    # Rank first, then filter, so the filters never cut off good matches.
+    ranked = search_items(db, query, limit=max(limit, 2000))
+    allowed = set(db.scalars(filter_statement(db, f).where(Item.id.in_(ranked))))
+    return [i for i in ranked if i in allowed][:limit]
+
+
+def categories(db: Session) -> list[dict]:
+    rows = db.execute(
+        select(Item.category, func.count()).where(Item.deleted_at.is_(None), Item.category != "")
+        .group_by(Item.category).order_by(func.count().desc(), Item.category)
+    )
+    return [{"name": name, "count": n} for name, n in rows]
 
 
 _NUMBER = re.compile(r"^#?0*(\d+)$")
