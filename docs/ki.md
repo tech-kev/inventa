@@ -8,6 +8,7 @@
    - **nur manuell:** erst nach „Jetzt analysieren“ in der Inbox (mit Anzahl und geschätzten Kosten).
 3. An die KI geht nur eine verkleinerte JPEG-Version des Hauptfotos (lange Kante Standard 1024 px, Qualität einstellbar).
 4. Nach erfolgreicher Analyse: Status `suggested`, Vorschlag in der Inbox. Die Vorschläge liegen getrennt von den bestätigten Feldern und werden erst beim Bestätigen übernommen. Was der Nutzer selbst eingetragen hat, gewinnt.
+5. **Neu analysieren** (Inbox, `POST /api/items/{id}/reanalyze`): Der Gegenstand geht zurück auf `ai_pending`, der Versuchszähler startet neu. Hat der Nutzer Felder korrigiert, gehen sie als Hinweis mit („Korrektur des Nutzers zum letzten Vorschlag …“ im Kontextblock). Analysiert wird gezielt nur dieser Gegenstand, auch im manuellen Modus. Budget-Pause, Batch-Modus und maximale Versuche gelten wie sonst. Der Hinweis wird nach dem nächsten Vorschlag gelöscht.
 
 ## Sammelanfrage (Standard)
 

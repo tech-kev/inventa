@@ -10,11 +10,25 @@ Selbstgehostetes Haushalts-Inventar mit nativer Android-App. Du fotografierst Ge
 - **Sparsame KI:** Mehrere Bilder pro Anfrage, verkleinerte Bildversion, Monatsbudget, optional Batch-Modus zum halben Preis.
 - **Ein Container, ein Port.** Alle fachlichen Einstellungen in der Web-UI.
 
-| Orte mit Drag & Drop | Inbox |
+| Suche mit Filtern | Gegenstand im Seitenpanel |
 |---|---|
+| ![Suchergebnis](screenshots/web-suchergebnis.png) | ![Detail](screenshots/web-detail.png) |
+| **Orte mit Drag & Drop** | **Inbox** |
 | ![Orte](screenshots/web-orte.png) | ![Inbox](screenshots/web-inbox.png) |
 | **Etiketten** | **KI-Einstellungen** |
 | ![Etiketten](screenshots/web-etiketten.png) | ![KI](screenshots/web-einstellungen-ki.png) |
+
+Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](docs/ui-prototype/inventa-web.html). Der Umsetzungsstand steht in [PLAN_WEB.md](PLAN_WEB.md).
+
+### Web-Oberfläche im Überblick
+
+- **Suche** (Startseite): großes Suchfeld (Taste `/`), Filter nach Bereich, Kategorie, Status und Erfassungsdatum. Suchbegriff und Filter stehen in der URL. Ohne Suchbegriff: offene KI-Vorschläge, die Orte der obersten Ebene und die zuletzt erfassten Gegenstände.
+- **Gegenstand-Panel**: öffnet sich von überall rechts (Link per `?item=<id>`), mit Fotogalerie, Bearbeiten, Verschieben und Verlauf.
+- **Inbox**: Liste und Prüfbereich nebeneinander. Bestätigen speichert die Änderungen gleich mit, „Rückgängig“ setzt den Vorschlag zurück. „Neu analysieren“ schickt die Korrekturen als Hinweis an die KI. Tastatur: ↑/↓, Enter, E, Leertaste.
+- **Orte**: Baum mit Filter und Drag & Drop, Rechtsklick-Menü mit „Verschieben nach …“, Fotos per Drag & Drop hochladen (ein Foto = ein Gegenstand).
+- **Etiketten**: Ortsauswahl, Bogenvorlage, „Start bei Etikett“ und eine Live-Vorschau mit echten QR-Codes.
+- **Einstellungen** (nur Admins): Karten mit eigenem Speichern-Knopf, ungespeicherte Änderungen werden markiert.
+- Der Darkmode folgt der Systemeinstellung. Unter 768 px Breite ersetzt eine kompakte Leiste oben die Seitenleiste.
 
 ## Installation
 

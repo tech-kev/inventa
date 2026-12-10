@@ -63,14 +63,25 @@ Alle Erweiterungen sind additiv, die von der App genutzten Verträge (Sync, Auth
 
 ## Umsetzungsstand
 
-- [ ] Prototyp und Plan
-- [ ] Backend
-- [ ] Theme und Bausteine
-- [ ] Shell und Detail-Panel
-- [ ] Suche
-- [ ] Inbox
-- [ ] Orte
-- [ ] Etiketten
-- [ ] Einstellungen
-- [ ] Login und Einrichtung
-- [ ] Screenshots, README, PR
+- [x] Prototyp und Plan
+- [x] Backend: Suchfilter, `/api/categories`, Neu-Analyse mit Hinweis (Migration 0003), `max_upload_mb` in `/me`, `last_active` in `/api/admin/users`, jeweils mit pytest
+- [x] Theme und Bausteine (Tokens in `index.css`, Inter, Buttons, Felder, Switch, Toasts, Kontextmenü)
+- [x] Shell und Detail-Panel (`ItemPanel` ersetzt `ItemDialog`, `?item=<id>`)
+- [x] Suche (Filter in der URL, Inbox-Banner, Meine Orte, Zuletzt erfasst)
+- [x] Inbox (Liste, Prüfbereich, Bestätigen mit Änderungen, Rückgängig, Überspringen, Neu analysieren, Tastatur)
+- [x] Orte (Baum mit Filter, Drag & Drop, Kontextmenü „Verschieben nach …“, Upload mit Fortschritt)
+- [x] Etiketten (Bogen-Vorschau mit echtem QR, Start bei Etikett, 2× pro Ort, Rahmen)
+- [x] Einstellungen (vertikale Navigation, Speichern pro Karte, Markierung ungespeicherter Änderungen, sortierbare Ort-Typen)
+- [x] Login und Einrichtung im neuen Stil
+- [x] Screenshots, README, PR
+
+Geprüft: `npm run build` und `npm run lint` (0 Fehler, nur bereits vorhandene Warnungen in shadcn-Dateien, Login, Setup und LocationFormDialog), `pytest` (95 Tests grün). Manuell im Browser (Playwright, 1440 px, 390 px, Darkmode): Suche mit Filtern, Detail-Panel, Inbox-Bestätigen per Enter und Rückgängig, Foto-Upload per Drop, Etiketten-PDF, Speichern einer Einstellungskarte.
+
+### Annahmen und Abweichungen
+
+- Status-Filter „Bestätigt“ umfasst auch selbst angelegte Gegenstände ohne KI (`new`), „KI-Vorschlag offen“ ist `suggested`. In den Ergebnissen erscheint `ai_pending` als „In Analyse“.
+- Der Schalter „KI-Analyse“ speichert sofort (die Karte hat sonst nur den API-Key mit eigenem Speichern). Alle anderen Karten speichern über ihren Knopf.
+- Der Größen-Schieberegler im Orte-Grid entfällt, der Entwurf legt Kacheln mit mindestens 168 px fest.
+- Alle Orte haben in Inventa eine Nummer, deshalb zeigt die Etiketten-Liste alle Orte. „Alle ohne Tag“ wählt Orte ohne zugeordneten NFC-Tag.
+- Bestätigen mehrerer markierter Einträge: Einträge mit Änderungen werden per PATCH samt Änderungen bestätigt, die übrigen über `/api/inbox/confirm`.
+- „Zuletzt aktiv“ bei Benutzern ergibt sich aus App-Abgleich, Web-Anmeldung und Aktivitätslog, da es kein eigenes Feld dafür gibt.
