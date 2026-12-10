@@ -132,3 +132,19 @@ data class ItemSearchEntity(
     val name: String,
     val body: String,
 )
+
+/**
+ * A capture run in one location. Local only (never synced): it lets the capture
+ * flow survive a process death, including the item whose note sheet was open.
+ */
+@Entity(tableName = "capture_sessions")
+data class CaptureSessionEntity(
+    @PrimaryKey val id: String,
+    val locationId: String,
+    val startedAt: Long,
+    val finishedAt: Long? = null,
+    /** Item that still receives photos / has its note sheet open. */
+    val currentItemId: String? = null,
+    /** Captured items in capture order. */
+    val itemIds: List<String> = emptyList(),
+)

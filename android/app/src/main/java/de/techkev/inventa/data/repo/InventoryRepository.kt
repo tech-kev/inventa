@@ -46,8 +46,12 @@ class InventoryRepository @Inject constructor(
     fun observeAllLocations() = locations.observeAll()
     fun observeTypes() = db.types().observeAll()
     fun observeAllItemPhotos() = photos.observeAllItemPhotos()
-    fun observeSuggested() = items.observeSuggested()
-    fun observeSuggestedCount() = items.observeSuggestedCount()
+    fun observeCategories() = items.observeCategories()
+    fun observeItemChanges() = items.observeChanges()
+    fun observeItems(ids: List<String>) = items.observeByIds(ids)
+    fun observePhotosFor(itemIds: List<String>) = photos.observeForItems(itemIds)
+    fun observeOutboxKeys() = outbox.observeKeys()
+    fun observeMaxNumber() = locations.observeMaxNumber()
     fun observeAiPendingCount() = items.observePendingCount()
     fun observeLatestSuggestion(itemId: String) = db.suggestions().observeLatest(itemId)
     fun observeLatestSuggestions() = db.suggestions().observeLatestAll()
@@ -58,6 +62,8 @@ class InventoryRepository @Inject constructor(
     suspend fun locationByToken(token: String) = locations.byToken(token)
     suspend fun locationByNfcUid(uid: String) = locations.byNfcUid(uid)
     suspend fun markVisited(id: String) = locations.markVisited(id, System.currentTimeMillis())
+    suspend fun lastVisited() = locations.lastVisited()
+    suspend fun photosFor(itemId: String) = photos.forItem(itemId)
 
     suspend fun path(locationId: String?): List<LocationEntity> {
         val out = ArrayList<LocationEntity>()
@@ -249,6 +255,20 @@ class InventoryRepository @Inject constructor(
         return photo
     }
 
+    /** Removes one photo; a photo the server never saw simply disappears from the outbox. */
+    suspend fun deletePhoto(photoId: String) {
+        db.withTransaction {
+            val photo = photos.get(photoId) ?: return@withTransaction
+            photos.delete(photoId)
+            files.delete(photoId)
+            enqueue("photo", photoId, "delete", JsonObject(emptyMap()), base(photo.seq))
+            photo.itemId?.let { itemId ->
+                photos.forItem(itemId).forEachIndexed { i, p -> if (p.position != i) photos.upsert(p.copy(position = i)) }
+            }
+        }
+        trigger.changed()
+    }
+
     // --- search -----------------------------------------------------------------
 
     suspend fun reindex(itemId: String) {
@@ -277,9 +297,29 @@ class InventoryRepository @Inject constructor(
         items.all().forEach { reindex(it.id) }
     }
 
-    suspend fun search(query: String, limit: Int = 50): List<ItemEntity> {
+    /**
+     * Full-text search (name, tags, synonyms, note, path; prefix and substring)
+     * combined with the filter sheet and an optional scope (a location subtree).
+     * Without a term, all items matching the filters are returned, newest first.
+     */
+    suspend fun search(
+        query: String,
+        filter: SearchFilter = SearchFilter(),
+        scopeId: String? = null,
+        limit: Int = 50,
+        now: Long = System.currentTimeMillis(),
+    ): List<ItemEntity> {
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
-        if (terms.isEmpty()) return emptyList()
+        if (terms.isEmpty() && filter.isEmpty && scopeId == null) return emptyList()
+        val candidates = if (terms.isEmpty()) items.all().sortedByDescending { it.createdAt } else textMatches(terms, 1000)
+        if (filter.isEmpty && scopeId == null) return candidates.take(limit)
+        val all = locations.all()
+        val scope = scopeId?.let { SearchFilter.subtree(it, all) }
+        val rootOf = SearchFilter.roots(all)
+        return candidates.asSequence().filter { SearchFilter.matches(it, filter, scope, rootOf, now) }.take(limit).toList()
+    }
+
+    private suspend fun textMatches(terms: List<String>, limit: Int): List<ItemEntity> {
         val search = db.search()
         val fts = runCatching { search.match(terms.joinToString(" ") { "$it*" }, limit) }.getOrDefault(emptyList())
         // Substring fallback for every term (all must match).

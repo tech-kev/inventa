@@ -61,6 +61,12 @@ interface LocationDao {
     @Query("SELECT * FROM locations WHERE lastVisitedAt IS NOT NULL ORDER BY lastVisitedAt DESC LIMIT :limit")
     fun observeRecentlyVisited(limit: Int): Flow<List<LocationEntity>>
 
+    @Query("SELECT * FROM locations WHERE lastVisitedAt IS NOT NULL ORDER BY lastVisitedAt DESC LIMIT 1")
+    suspend fun lastVisited(): LocationEntity?
+
+    @Query("SELECT MAX(number) FROM locations")
+    fun observeMaxNumber(): Flow<Int?>
+
     @Query("UPDATE locations SET lastVisitedAt = :at WHERE id = :id")
     suspend fun markVisited(id: String, at: Long)
 
@@ -88,11 +94,15 @@ interface ItemDao {
     @Query("SELECT * FROM items ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ItemEntity>>
 
-    @Query("SELECT * FROM items WHERE status = 'suggested' ORDER BY createdAt")
-    fun observeSuggested(): Flow<List<ItemEntity>>
+    @Query("SELECT DISTINCT category FROM items WHERE category != '' ORDER BY category COLLATE NOCASE")
+    fun observeCategories(): Flow<List<String>>
 
-    @Query("SELECT COUNT(*) FROM items WHERE status = 'suggested'")
-    fun observeSuggestedCount(): Flow<Int>
+    /** Emits on every change of the items table (Room invalidates per table). */
+    @Query("SELECT COUNT(*) FROM items")
+    fun observeChanges(): Flow<Int>
+
+    @Query("SELECT * FROM items WHERE id IN (:ids)")
+    fun observeByIds(ids: List<String>): Flow<List<ItemEntity>>
 
     @Query("SELECT COUNT(*) FROM items WHERE status = 'ai_pending'")
     fun observePendingCount(): Flow<Int>
@@ -120,6 +130,9 @@ interface PhotoDao {
 
     @Query("SELECT * FROM photos WHERE itemId IS NOT NULL ORDER BY position, createdAt")
     fun observeAllItemPhotos(): Flow<List<PhotoEntity>>
+
+    @Query("SELECT * FROM photos WHERE itemId IN (:itemIds) ORDER BY position, createdAt")
+    fun observeForItems(itemIds: List<String>): Flow<List<PhotoEntity>>
 
     @Query("SELECT * FROM photos WHERE id = :id")
     suspend fun get(id: String): PhotoEntity?
@@ -187,6 +200,9 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun count(): Int
 
+    @Query("SELECT `key` FROM outbox")
+    fun observeKeys(): Flow<List<String>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(e: OutboxEntity)
 
@@ -221,4 +237,31 @@ interface SearchDao {
     /** Substring fallback (German compounds: "lade" in "Akkuladegerät"). */
     @Query("SELECT itemId FROM item_search WHERE name LIKE :pattern OR body LIKE :pattern LIMIT :limit")
     suspend fun like(pattern: String, limit: Int): List<String>
+}
+
+@Dao
+interface CaptureSessionDao {
+    @Query("SELECT * FROM capture_sessions WHERE finishedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    fun observeOpen(): Flow<CaptureSessionEntity?>
+
+    @Query("SELECT * FROM capture_sessions WHERE finishedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun open(): CaptureSessionEntity?
+
+    @Query("SELECT * FROM capture_sessions WHERE finishedAt IS NULL")
+    suspend fun allOpen(): List<CaptureSessionEntity>
+
+    @Query("SELECT * FROM capture_sessions WHERE id = :id")
+    fun observe(id: String): Flow<CaptureSessionEntity?>
+
+    @Query("SELECT * FROM capture_sessions WHERE id = :id")
+    suspend fun get(id: String): CaptureSessionEntity?
+
+    @Upsert
+    suspend fun upsert(e: CaptureSessionEntity)
+
+    @Query("DELETE FROM capture_sessions WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM capture_sessions WHERE finishedAt IS NOT NULL AND finishedAt < :before")
+    suspend fun pruneFinished(before: Long)
 }

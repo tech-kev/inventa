@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,8 +28,9 @@ class Converters {
     entities = [
         LocationTypeEntity::class, LocationEntity::class, ItemEntity::class, PhotoEntity::class,
         SuggestionEntity::class, UserEntity::class, OutboxEntity::class, ItemSearchEntity::class,
+        CaptureSessionEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -40,6 +43,18 @@ abstract class InventaDatabase : RoomDatabase() {
     abstract fun users(): UserDao
     abstract fun outbox(): OutboxDao
     abstract fun search(): SearchDao
+    abstract fun captureSessions(): CaptureSessionDao
+}
+
+/** v2: local capture sessions (crash-safe capture flow). */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `capture_sessions` (`id` TEXT NOT NULL, `locationId` TEXT NOT NULL, " +
+                "`startedAt` INTEGER NOT NULL, `finishedAt` INTEGER, `currentItemId` TEXT, `itemIds` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))"
+        )
+    }
 }
 
 @Module
@@ -48,5 +63,7 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun db(@ApplicationContext context: Context): InventaDatabase =
-        Room.databaseBuilder(context, InventaDatabase::class.java, "inventa.db").build()
+        Room.databaseBuilder(context, InventaDatabase::class.java, "inventa.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
 }

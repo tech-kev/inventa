@@ -35,6 +35,13 @@ data class Session(
     val loggedIn: Boolean get() = !token.isNullOrBlank() && serverUrl.isNotBlank()
 }
 
+/** Camera flash, cycled Auto → An → Aus on the capture screen. */
+enum class FlashMode(val label: String) {
+    Auto("Auto"), On("An"), Off("Aus");
+
+    fun next(): FlashMode = entries[(ordinal + 1) % entries.size]
+}
+
 data class AppSettings(
     val photosWifiOnly: Boolean = true,
     /** Mirrors the server setting; refreshed on every sync. */
@@ -58,6 +65,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val lastSync = longPreferencesKey("last_sync")
         val wifiOnly = booleanPreferencesKey("photos_wifi_only")
         val nfcProtect = booleanPreferencesKey("nfc_write_protect")
+        val flash = stringPreferencesKey("camera_flash")
     }
 
     val session: StateFlow<Session> = store.data.map { p ->
@@ -77,6 +85,14 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     val lastSync = store.data.map { it[K.lastSync] }
+
+    val flashMode: StateFlow<FlashMode> = store.data.map { p ->
+        FlashMode.entries.firstOrNull { it.name == p[K.flash] } ?: FlashMode.Auto
+    }.stateIn(scope, SharingStarted.Eagerly, FlashMode.Auto)
+
+    suspend fun setFlashMode(mode: FlashMode) {
+        store.edit { it[K.flash] = mode.name }
+    }
 
     private suspend fun readSession(): Session {
         val p = store.data.first()
