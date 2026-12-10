@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -150,9 +151,33 @@ class UserPatch(BaseModel):
     password: str | None = None
 
 
+def _last_active(db: Session) -> dict[str, object]:
+    """Latest sign of life per user: device sync, web login or logged activity."""
+    auth.flush_device_seen()
+    db.commit()  # end the read snapshot so the flushed values are visible
+    out: dict[str, object] = {}
+    queries = (
+        select(Device.user_id, func.max(Device.last_seen)).group_by(Device.user_id),
+        select(AuthSession.user_id, func.max(AuthSession.last_seen)).group_by(AuthSession.user_id),
+        select(ActivityLog.user_id, func.max(ActivityLog.created_at)).where(ActivityLog.user_id.is_not(None))
+        .group_by(ActivityLog.user_id),
+    )
+    for stmt in queries:
+        for user_id, value in db.execute(stmt):
+            if isinstance(value, str):  # aggregates bypass the column type on SQLite
+                value = datetime.fromisoformat(value).replace(tzinfo=UTC)
+            elif value is not None and value.tzinfo is None:
+                value = value.replace(tzinfo=UTC)
+            if value is not None and (out.get(user_id) is None or value > out[user_id]):
+                out[user_id] = value
+    return out
+
+
 @router.get("/users")
 def list_users(_: auth.Principal = Depends(auth.admin), db: Session = Depends(get_db)):
-    return [user_out(u) for u in db.scalars(select(User).where(User.deleted_at.is_(None)).order_by(User.username))]
+    last = _last_active(db)
+    return [{**user_out(u), "last_active": ts(last.get(u.id))}
+            for u in db.scalars(select(User).where(User.deleted_at.is_(None)).order_by(User.username))]
 
 
 @router.post("/users")
