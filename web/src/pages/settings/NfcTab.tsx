@@ -1,26 +1,17 @@
 import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
-import { Section } from './Field'
-import { type Settings, useSaveSettings } from './useSettings'
+import { Section, SwitchRow } from './Field'
+import { type Settings, useSettingsForm } from './useSettings'
 
 export function NfcTab({ settings }: { settings: Settings }) {
-  const save = useSaveSettings()
+  const f = useSettingsForm(settings, ['nfc_write_protect'])
   return (
-    <Section title="NFC-Tags" description="Gilt beim Beschreiben von NTAG213/215/216-Tags in der App.">
-      <div className="flex items-start gap-3">
-        <Switch
-          id="nfc-wp"
-          checked={settings.nfc_write_protect}
-          onCheckedChange={(v) => save.mutate({ values: { nfc_write_protect: v } })}
-        />
-        <div>
-          <Label htmlFor="nfc-wp">Schreibschutz per Passwort</Label>
-          <p className="text-sm text-muted-foreground">
-            Tags lassen sich weiter von jedem Handy lesen, aber nur mit Inventa neu beschreiben. Das Passwort leitet der Server aus
-            dem App-Secret ab. Inventa setzt nie Lock-Bits, der Schutz bleibt also umkehrbar.
-          </p>
-        </div>
-      </div>
+    <Section title="NFC-Tags" description="Gilt beim Beschreiben von NTAG213/215/216-Tags in der App." dirty={f.dirty} saving={f.saving} onSave={() => f.save()}>
+      <SwitchRow
+        title="Schreibschutz per Passwort"
+        hint="Tags lassen sich weiter von jedem Handy lesen, aber nur mit Inventa neu beschreiben. Das Passwort leitet der Server aus dem App-Secret ab. Inventa setzt nie Lock-Bits, der Schutz bleibt also umkehrbar."
+      >
+        <Switch checked={f.values.nfc_write_protect} onCheckedChange={(v) => f.set('nfc_write_protect', v)} aria-label="Schreibschutz per Passwort" />
+      </SwitchRow>
     </Section>
   )
 }

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { api, errorMessage } from '@/lib/api'
 
@@ -49,15 +50,44 @@ export function useSettings() {
   return useQuery({ queryKey: ['settings'], queryFn: () => api.get<Settings>('/api/admin/settings') })
 }
 
-export function useSaveSettings() {
+export function useSaveSettings(message = 'Einstellungen gespeichert') {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { values?: Partial<Settings>; openrouter_api_key?: string }) =>
       api.patch<Settings>('/api/admin/settings', body),
     onSuccess: (data) => {
       qc.setQueryData(['settings'], data)
-      toast.success('Einstellungen gespeichert')
+      qc.invalidateQueries({ queryKey: ['inbox-stats'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
+      toast(message)
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * Local form state for one settings card. Saving one card refreshes the
+ * settings; fields the user is still editing in other cards are kept.
+ */
+export function useSettingsForm<K extends keyof Settings>(settings: Settings, keys: readonly K[]) {
+  const pick = (s: Settings) => Object.fromEntries(keys.map((k) => [k, s[k]])) as Pick<Settings, K>
+  const [values, setValues] = useState(() => pick(settings))
+  const [base, setBase] = useState(settings)
+  if (base !== settings) {
+    const next = { ...values }
+    for (const k of keys) if (same(values[k], base[k])) next[k] = settings[k]
+    setBase(settings)
+    setValues(next)
+  }
+  const save = useSaveSettings()
+  const dirty = keys.some((k) => !same(values[k], settings[k]))
+  return {
+    values,
+    set: <T extends K>(k: T, v: Settings[T]) => setValues((s) => ({ ...s, [k]: v })),
+    dirty,
+    save: (extra?: Partial<Settings>) => save.mutate({ values: { ...values, ...extra } }),
+    saving: save.isPending,
+  }
 }
