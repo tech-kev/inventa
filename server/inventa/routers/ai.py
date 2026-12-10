@@ -17,7 +17,7 @@ from .. import settings_store as st
 from ..db import get_db
 from ..models import AiJob, AiSuggestion, Item, Photo
 from ..serializers import suggestion_out, ts
-from ..services import images
+from ..services import activity, images
 from ..services import inventory as inv
 from ..services.ai import batch as batch_mod
 from ..services.ai import client, pipeline, schema
@@ -121,6 +121,43 @@ def confirm(body: ConfirmIn, p: auth.Principal = Depends(auth.current), db: Sess
         done.append(item_id)
     db.commit()
     return {"confirmed": done}
+
+
+class ReanalyzeIn(BaseModel):
+    hint: str = Field(default="", max_length=2000)
+
+
+@router.post("/items/{item_id}/reanalyze")
+def reanalyze(item_id: str, body: ReanalyzeIn, p: auth.Principal = Depends(auth.current),
+              db: Session = Depends(get_db)):
+    """Queue one item for a fresh AI analysis, optionally with the user's corrections as a hint.
+
+    Goes through the normal pipeline, so budget pause, batch mode and attempt
+    limits apply. Only this item is analysed, other waiting items keep their trigger.
+    """
+    item = inv.get_item(db, item_id)
+    s = pipeline.state(db)
+    if s.paused:
+        raise HTTPException(409, s.reason)
+    if item.id in batch_mod.active_item_ids(db):
+        raise HTTPException(409, "Dieser Gegenstand wird gerade im Batch-Modus analysiert.")
+    photo = db.scalars(
+        select(Photo).where(Photo.item_id == item.id, Photo.deleted_at.is_(None), Photo.uploaded_at.is_not(None),
+                            Photo.ai_path.is_not(None))
+        .order_by(Photo.position, Photo.created_at).limit(1)
+    ).first()
+    if photo is None:
+        raise HTTPException(409, "Für die Analyse fehlt ein hochgeladenes Foto.")
+    item.status = "ai_pending"
+    item.ai_attempts = 0
+    item.ai_hint = body.hint.strip()
+    item.updated_by = p.user.id
+    activity.log(db, p.user.id, "updated", "item", item.id, f"{item.name or 'Gegenstand'}: neu analysieren",
+                 {"reanalyze": True, "hint": item.ai_hint or None})
+    db.commit()
+    pipeline.request_manual_run({item.id})
+    scheduler.trigger("ai")
+    return _with_path(db, [item])[0]
 
 
 # --- admin ----------------------------------------------------------------------
