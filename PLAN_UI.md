@@ -73,5 +73,33 @@ schließt die alte Session und startet eine neue. Unit-Tests: Start, Fortsetzen,
 - Kamera: `ResolutionSelector` mit `RATIO_4_3` für Preview und ImageCapture, Blitz über
   `imageCaptureFlashMode`.
 
-## Umsetzungsstand
-Siehe Abschnitt am Ende, wird nach der Umsetzung aktualisiert.
+## Umsetzungsstand (10.12.2026)
+
+Alles aus dem Plan ist umgesetzt. Gate lokal grün: `:app:assembleDebug`, `:app:testDebugUnitTest`
+(28 Tests, davon 17 neu), `:app:lintDebug` (0 Fehler).
+
+Im Emulator (Android 35, Debug-Build gegen den Dev-Server) durchgeklickt: Home, Ort-Ebene mit
+Breadcrumb, Suche mit Filtern und Scope, Detailansicht, Verschieben, Neuer Ort mit Tag-Schritt
+(Überspringen), Ort löschen, Erfassen über die Liste, Kamera mit Blitz-Zyklus und Banner-Hinweis,
+„+ Foto“, Verlauf mit Bearbeiten, Foto löschen, Löschen mit Rückgängig, Fertig-Screen, „Zum Ort“,
+Tab-Wechsel mit erhaltenem Stapel, Darkmode. Absturztest: Notiz getippt, App per `force-stop`
+beendet, neu gestartet: Weiter-Karte erscheint, Notiz, Menge, Sheet und Foto sind wieder da.
+
+Nicht auf echter Hardware geprüft (der Emulator hat kein NFC): Tag-Scan im Erfassen-Tab, unbekannter
+Tag → neuer Ort, Tag schreiben samt Schreibschutz, Ortswechsel per Tag, Blitz an einer echten Kamera.
+Die Logik dafür nutzt die bestehenden, unveränderten Bausteine (`NfcController`, `WriteTagViewModel`).
+
+### Annahmen
+- Beim Löschen im Verlauf-Bearbeiten-Sheet bleibt mindestens ein Foto übrig (das letzte Foto hat
+  kein Löschen-X), damit ein Gegenstand nie ohne Bild an die KI geht.
+- „Weiter erfassen“ auf dem Fertig-Screen setzt dieselbe Session fort (Zähler läuft weiter).
+- „Fertig“ ohne einen einzigen Gegenstand verwirft die Session ohne Fertig-Screen.
+- Ein Ortswechsel per Tag schließt die alte Session ab, ohne Fertig-Screen.
+- Die Ort-Ebene zeigt wie im Prototyp keine Sync-Wolke, nur Home und Erfassen.
+- Die Nummer im Neuer-Ort-Sheet zeigt online `max + 1` als „vorläufig“, offline „#neu“. Der Server
+  vergibt Nummern für alle Typen, auch für Räume (der Prototyp zeigt dort „–“).
+- Typfarben werden im Darkmode für Text und Icons aufgehellt, bis sie auf dunklen Karten lesbar sind.
+
+### Nebenbei behoben
+- `Feedback` nutzte `VibratorManager` (erst ab Android 12) ohne Versionsprüfung, bei minSdk 29.
+  Auf Android 10 und 11 wäre das Scan-Feedback abgestürzt. Lint hat es gefunden.
