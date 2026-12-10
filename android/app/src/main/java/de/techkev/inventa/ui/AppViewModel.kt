@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.prefs.AppPrefs
+import de.techkev.inventa.data.repo.CaptureLauncher
 import de.techkev.inventa.data.repo.Catalog
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.data.sync.SyncScheduler
@@ -35,6 +36,7 @@ data class PendingCounts(val changes: Int = 0, val photos: Int = 0) {
 class AppViewModel @Inject constructor(
     val prefs: AppPrefs,
     val catalog: Catalog,
+    val captureLauncher: CaptureLauncher,
     private val repo: InventoryRepository,
     private val nfc: NfcController,
     private val feedback: Feedback,
@@ -47,7 +49,6 @@ class AppViewModel @Inject constructor(
 
     val pending = combine(repo.observeOutboxCount(), repo.observePendingUploads()) { c, p -> PendingCounts(c, p) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PendingCounts())
-    val inboxCount = repo.observeSuggestedCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     init {
         viewModelScope.launch { nfc.scans.collect { handleScan(it) } }
@@ -55,6 +56,11 @@ class AppViewModel @Inject constructor(
     }
 
     fun syncNow() = scheduler.syncNow()
+
+    /** Snackbar that survives leaving the current screen. */
+    fun message(text: String) {
+        _events.trySend(AppEvent.Message(text))
+    }
 
     /** A tag or QR code outside capture/move mode: open its location. */
     private suspend fun handleScan(scan: TagScan) {

@@ -1,33 +1,22 @@
 package de.techkev.inventa.ui.move
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Nfc
-import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,20 +37,32 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.core.TagUrl
-import de.techkev.inventa.core.formatNumber
 import de.techkev.inventa.data.db.LocationEntity
 import de.techkev.inventa.data.repo.CycleException
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.nfc.Feedback
 import de.techkev.inventa.nfc.NfcController
+import de.techkev.inventa.ui.LocalAppVm
 import de.techkev.inventa.ui.LocalSnackbar
 import de.techkev.inventa.ui.components.CameraPermissionGate
 import de.techkev.inventa.ui.components.CameraPreview
+import de.techkev.inventa.ui.components.LinkButton
 import de.techkev.inventa.ui.components.LocalCatalog
-import de.techkev.inventa.ui.components.NumberText
-import de.techkev.inventa.ui.components.TypeIcon
+import de.techkev.inventa.ui.components.Lucide
+import de.techkev.inventa.ui.components.NfcCircle
+import de.techkev.inventa.ui.components.RoundIconButton
+import de.techkev.inventa.ui.components.SearchRow
+import de.techkev.inventa.ui.components.StrongButton
 import de.techkev.inventa.ui.components.rememberCamera
+import de.techkev.inventa.ui.components.shortLabel
+import de.techkev.inventa.ui.components.softShadow
+import de.techkev.inventa.ui.locations.filterTree
 import de.techkev.inventa.ui.locations.flattenTree
+import de.techkev.inventa.ui.locations.locationRows
+import de.techkev.inventa.ui.locations.topLevelRow
+import de.techkev.inventa.ui.theme.Ink
+import de.techkev.inventa.ui.theme.Type
+import de.techkev.inventa.ui.theme.ts
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -84,7 +86,7 @@ class MoveViewModel @Inject constructor(
         try {
             if (kind == "item") repo.moveItem(id, target?.id) else repo.moveLocation(id, target?.id)
             feedback.success()
-            _done.send(if (target == null) "Auf oberste Ebene verschoben" else "Verschoben nach ${formatNumber(target.number)} ${target.name}")
+            _done.send(if (target == null) "Auf oberste Ebene verschoben" else "Verschoben nach ${shortLabel(target)}")
         } catch (e: CycleException) {
             feedback.error()
             _done.send("!" + (e.message ?: "Nicht möglich"))
@@ -105,8 +107,7 @@ class MoveViewModel @Inject constructor(
     }
 }
 
-/** "Verschieben nach …": scan the target (NFC anywhere, QR via camera) or pick it from the tree. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** "Verschieben": scan the target (NFC any time, QR on demand) or pick it from the list. Both ways side by side. */
 @Composable
 fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewModel = hiltViewModel()) {
     vm.kind = kind
@@ -114,7 +115,9 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
     val tree by vm.tree.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
     val snackbar = LocalSnackbar.current
+    val appVm = LocalAppVm.current
     var qr by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
         val unregister = vm.nfc.register { scan ->
@@ -129,7 +132,7 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
                 snackbar.showSnackbar(msg.drop(1))
             } else {
                 nav.popBackStack()
-                snackbar.showSnackbar(msg)
+                appVm.message(msg)
             }
         }
     }
@@ -146,55 +149,73 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
             set
         }
     }
-    val subject = if (kind == "location") catalog.locations[id]?.let { "${formatNumber(it.number)} ${it.name}" } ?: "" else ""
+    val subject = when (kind) {
+        "location" -> catalog.locations[id]?.let(::shortLabel).orEmpty()
+        else -> null
+    }
+    val rows = remember(tree, query, excluded) { filterTree(flattenTree(tree), query).filter { it.loc.id !in excluded } }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Verschieben nach …") },
-            navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Abbrechen") } },
-        )
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Card(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Icon(Icons.Outlined.Nfc, null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) {
-                        if (subject.isNotBlank()) Text(subject, style = MaterialTheme.typography.titleMedium)
-                        Text("Halte das Handy an den Tag des Ziels oder wähle es unten aus.")
+    val card = Ink.card
+    Column(Modifier.fillMaxSize().background(Ink.bg).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Abbrechen", { nav.popBackStack() })
+            Column(Modifier.weight(1f)) {
+                Text("Verschieben nach …", style = Type.h2, color = Ink.ink)
+                if (!subject.isNullOrBlank()) Text(subject, style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            // Way 1: scan the target.
+            item(key = "__scan") {
+                val shape = RoundedCornerShape(24.dp)
+                Column(
+                    Modifier.fillMaxWidth().softShadow(shape).clip(shape).background(Ink.card).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text("Ziel-Tag scannen", style = Type.h2, color = Ink.ink)
+                    if (qr) {
+                        CameraPermissionGate {
+                            val camera = rememberCamera(onQr = { value ->
+                                qr = false
+                                vm.onScan(TagUrl.token(value), "")
+                            })
+                            Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(16.dp))) {
+                                CameraPreview(camera, Modifier.fillMaxSize())
+                            }
+                        }
+                        LinkButton("QR-Scan beenden", { qr = false }, Modifier.fillMaxWidth())
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            NfcCircle(outer = 72.dp, inner = 44.dp, icon = 22.dp, ring = 6.dp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Halte das Handy an den Tag", style = Type.bodySemi, color = Ink.ink)
+                                Text("Der NFC-Tag der Box, des Regals oder Schranks, in den es soll.", style = ts(14.sp, lineHeight = 20.sp),
+                                    color = Ink.ink2)
+                            }
+                        }
+                        StrongButton("QR-Code scannen", { qr = true }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.QR), height = 52.dp)
                     }
                 }
             }
-            if (qr) {
-                CameraPermissionGate {
-                    val camera = rememberCamera(onQr = { value ->
-                        qr = false
-                        vm.onScan(TagUrl.token(value), "")
-                    })
-                    CameraPreview(camera, Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)))
-                }
-            } else {
-                FilledTonalButton(onClick = { qr = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp)) {
-                    Icon(Icons.Outlined.QrCodeScanner, null); Text("  QR-Code scannen")
+            // Way 2: pick from the list.
+            item(key = "__list_head") {
+                val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 16.dp).clip(shape).background(Ink.card).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Lucide.icon(Lucide.MOVE), contentDescription = null, tint = Ink.ink2, modifier = Modifier.size(20.dp))
+                        Text("Aus Liste wählen", style = Type.h2, color = Ink.ink)
+                    }
+                    SearchRow(query, { query = it }, "Ort suchen", filterCount = 0, onFilter = {}, showFilter = false)
                 }
             }
-            LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-                if (kind == "location") item {
-                    Box(Modifier.fillMaxWidth().clickable { vm.moveTo(null) }.heightIn(min = 56.dp).padding(16.dp)) {
-                        Text("Oberste Ebene", style = MaterialTheme.typography.bodyLarge)
-                    }
-                    HorizontalDivider()
-                }
-                items(flattenTree(tree, tree.map { it.id }.toSet()).filter { it.loc.id !in excluded }, key = { it.loc.id }) { row ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { catalog.locations[row.loc.id]?.let(vm::moveTo) }
-                            .heightIn(min = 56.dp).padding(start = (16 + row.depth * 20).dp, end = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TypeIcon(catalog.type(row.loc.typeId), 28.dp)
-                        NumberText(row.loc.number, 17.sp)
-                        Text(row.loc.name, maxLines = 1)
-                    }
+            if (kind == "location" && query.isBlank()) topLevelRow(card) { vm.moveTo(null) }
+            locationRows(rows, catalog, searching = query.isNotBlank(), background = card) { pick -> catalog.locations[pick]?.let(vm::moveTo) }
+            item(key = "__list_end") {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).background(Ink.card).padding(bottom = 12.dp)) {
+                    if (rows.isEmpty()) Text("Kein Ort gefunden.", style = Type.small, color = Ink.ink2, modifier = Modifier.padding(20.dp))
                 }
             }
         }
