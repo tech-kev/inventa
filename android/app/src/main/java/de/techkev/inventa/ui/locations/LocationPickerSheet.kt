@@ -47,7 +47,7 @@ import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.SearchRow
 import de.techkev.inventa.ui.components.TypeTile
 import de.techkev.inventa.ui.components.shortPath
-import de.techkev.inventa.ui.components.typeColor
+import de.techkev.inventa.ui.components.typeInk
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import de.techkev.inventa.ui.theme.ts
@@ -109,7 +109,7 @@ fun LazyListScope.locationRows(
             TypeTile(type, 36.dp, 10.dp, 20.dp)
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (row.loc.number != null) Text(formatNumber(row.loc.number), style = ts(16.sp, FontWeight.W800), color = typeColor(type))
+                    if (row.loc.number != null) Text(formatNumber(row.loc.number), style = ts(16.sp, FontWeight.W800), color = typeInk(type))
                     Text(row.loc.name, style = Type.body, color = Ink.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (searching && row.loc.parentId != null) {
@@ -153,7 +153,7 @@ fun LocationPickerSheet(
         Column(Modifier.fillMaxWidth().background(Ink.card).navigationBarsPadding()) {
             Text(title, style = Type.h1, color = Ink.ink, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp))
             SearchRow(query, { query = it }, "Ort suchen", filterCount = 0, onFilter = {}, showFilter = false,
-                modifier = Modifier.padding(horizontal = 16.dp))
+                modifier = Modifier.padding(horizontal = 16.dp), fieldColor = Ink.field)
             val rows = remember(tree, query, excluded) { filterTree(flattenTree(tree), query).filter { it.loc.id !in excluded } }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
                 if (allowTopLevel && query.isBlank()) topLevelRow { onPick(null) }

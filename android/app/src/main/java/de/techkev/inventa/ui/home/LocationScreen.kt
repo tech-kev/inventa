@@ -74,7 +74,7 @@ import de.techkev.inventa.ui.components.locationStats
 import de.techkev.inventa.ui.components.plural
 import de.techkev.inventa.ui.components.shortLabel
 import de.techkev.inventa.ui.components.softShadow
-import de.techkev.inventa.ui.components.typeColor
+import de.techkev.inventa.ui.components.typeInk
 import de.techkev.inventa.ui.locations.LocationEditDialog
 import de.techkev.inventa.ui.locations.LocationSheet
 import de.techkev.inventa.ui.locations.LocationSheetMode
@@ -181,7 +181,7 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
             }
             item(key = "__head") {
                 val type = catalog.type(l.typeId)
-                val color = typeColor(type)
+                val color = typeInk(type)
                 val shape = RoundedCornerShape(24.dp)
                 Column(
                     Modifier.fillMaxWidth().softShadow(shape).clip(shape).background(Ink.card)

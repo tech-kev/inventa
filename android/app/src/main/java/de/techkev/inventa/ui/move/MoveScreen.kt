@@ -63,13 +63,18 @@ import de.techkev.inventa.ui.locations.topLevelRow
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import de.techkev.inventa.ui.theme.ts
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MoveViewModel @Inject constructor(
     private val repo: InventoryRepository,
@@ -77,10 +82,17 @@ class MoveViewModel @Inject constructor(
     private val feedback: Feedback,
 ) : ViewModel() {
     val tree = repo.observeTree().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val itemId = MutableStateFlow<String?>(null)
+    val item = itemId.flatMapLatest { it?.let(repo::observeItem) ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     private val _done = Channel<String>(Channel.BUFFERED)
     val done = _done.receiveAsFlow()
     var kind = ""
     var id = ""
+        set(value) {
+            field = value
+            if (kind == "item") itemId.value = value
+        }
 
     fun moveTo(target: LocationEntity?) = viewModelScope.launch {
         try {
@@ -149,9 +161,10 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
             set
         }
     }
+    val movedItem by vm.item.collectAsStateWithLifecycle()
     val subject = when (kind) {
         "location" -> catalog.locations[id]?.let(::shortLabel).orEmpty()
-        else -> null
+        else -> movedItem?.let { catalog.title(it) }
     }
     val rows = remember(tree, query, excluded) { filterTree(flattenTree(tree), query).filter { it.loc.id !in excluded } }
 
@@ -208,7 +221,7 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
                         Icon(Lucide.icon(Lucide.MOVE), contentDescription = null, tint = Ink.ink2, modifier = Modifier.size(20.dp))
                         Text("Aus Liste wählen", style = Type.h2, color = Ink.ink)
                     }
-                    SearchRow(query, { query = it }, "Ort suchen", filterCount = 0, onFilter = {}, showFilter = false)
+                    SearchRow(query, { query = it }, "Ort suchen", filterCount = 0, onFilter = {}, showFilter = false, fieldColor = Ink.field)
                 }
             }
             if (kind == "location" && query.isBlank()) topLevelRow(card) { vm.moveTo(null) }

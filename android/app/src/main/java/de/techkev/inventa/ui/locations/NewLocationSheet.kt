@@ -63,7 +63,7 @@ import de.techkev.inventa.ui.components.Overline
 import de.techkev.inventa.ui.components.PrimaryButton
 import de.techkev.inventa.ui.components.TonalButton
 import de.techkev.inventa.ui.components.shortLabel
-import de.techkev.inventa.ui.components.typeColor
+import de.techkev.inventa.ui.components.typeInk
 import de.techkev.inventa.ui.components.typeIcon
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
@@ -225,7 +225,7 @@ fun LocationSheet(
                                     .padding(horizontal = 12.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                Text(num, style = ts(16.sp, FontWeight.W800), color = typeColor(selectedType))
+                                Text(num, style = ts(16.sp, FontWeight.W800), color = typeInk(selectedType))
                             }
                             Text(if (provisional) "vorläufig" else "vergibt der Server", style = Type.caption, color = Ink.ink2)
                         }
@@ -311,7 +311,7 @@ private fun TypeGrid(types: List<LocationTypeEntity>, selected: String?, onPick:
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { t ->
                     val on = t.id == selected
-                    val color = typeColor(t)
+                    val color = typeInk(t)
                     val shape = RoundedCornerShape(14.dp)
                     Column(
                         Modifier.weight(1f).height(72.dp).clip(shape).background(if (on) color.copy(alpha = 0.08f) else Ink.field)

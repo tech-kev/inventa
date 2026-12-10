@@ -50,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -437,7 +436,7 @@ private fun NoteSheet(vm: CaptureViewModel, items: List<SessionItem>) {
         }
         LabeledField(
             "Notiz (optional, geht an die KI)", vm.note, vm::updateNote, placeholder = "z. B. Ladegerät für Bosch 18V Akku",
-            fieldModifier = Modifier.focusRequester(focus),
+            focusRequester = focus,
             trailing = {
                 Box(Modifier.size(36.dp).clip(CircleShape).background(Ink.tonal)
                     .clickable(role = Role.Button, onClickLabel = "Diktieren über die Tastatur") {

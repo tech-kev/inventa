@@ -75,6 +75,20 @@ fun parseColor(hex: String?): Color = runCatching { Color(android.graphics.Color
 
 fun typeColor(type: LocationTypeEntity?): Color = type?.let { parseColor(it.color) } ?: Slate
 
+/** Type colour for text and icons on cards; lightened in dark mode until it reads on the dark surface. */
+@Composable
+fun typeInk(type: LocationTypeEntity?): Color {
+    val c = typeColor(type)
+    if (!Ink.dark) return c
+    var out = c
+    var i = 0
+    while (out.luminance() < 0.22f && i < 12) {
+        out = lerp(out, Color.White, 0.12f)
+        i++
+    }
+    return out
+}
+
 /** WCAG contrast ratio of white text on `bg`. */
 fun contrastWithWhite(bg: Color): Float = 1.05f / (bg.luminance() + 0.05f)
 
@@ -92,9 +106,9 @@ fun readableOnWhiteText(bg: Color): Color {
 /** Type icon tile: type colour at ~10 % alpha as background, icon in the type colour. */
 @Composable
 fun TypeTile(type: LocationTypeEntity?, size: Dp = 48.dp, radius: Dp = 14.dp, iconSize: Dp = 24.dp) {
-    val color = typeColor(type)
+    val color = typeInk(type)
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(radius)).background(color.copy(alpha = 0.10f)),
+        Modifier.size(size).clip(RoundedCornerShape(radius)).background(color.copy(alpha = if (Ink.dark) 0.16f else 0.10f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(typeIcon(type?.icon), contentDescription = type?.name ?: "Ohne Typ", tint = color, modifier = Modifier.size(iconSize))

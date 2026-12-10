@@ -31,6 +31,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,11 +161,12 @@ fun RoundIconButton(icon: ImageVector, contentDescription: String, onClick: () -
 /** Round search field plus round filter button (teal with badge when filters are active). */
 @Composable
 fun SearchRow(query: String, onQuery: (String) -> Unit, placeholder: String, filterCount: Int, onFilter: () -> Unit,
-              modifier: Modifier = Modifier, showFilter: Boolean = true) {
+              modifier: Modifier = Modifier, showFilter: Boolean = true, fieldColor: Color? = null) {
     val pill = RoundedCornerShape(24.dp)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.weight(1f).height(48.dp).softShadow(pill, 4.dp).clip(pill).background(Ink.card)
+            Modifier.weight(1f).height(48.dp).then(if (fieldColor == null) Modifier.softShadow(pill, 4.dp) else Modifier)
+                .clip(pill).background(fieldColor ?: Ink.card)
                 .padding(start = 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -237,7 +243,7 @@ fun placeMeta(typeName: String?, stats: LocStats): String = buildList {
 @Composable
 fun PlaceCard(loc: LocationEntity, stats: LocStats, catalog: CatalogSnapshot, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val type = catalog.type(loc.typeId)
-    val color = typeColor(type)
+    val color = typeInk(type)
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth().padding(bottom = 12.dp).softShadow(shape).clip(shape).background(Ink.card)
@@ -297,7 +303,7 @@ fun AiBadge(modifier: Modifier = Modifier) {
 @Composable
 fun ResultRow(item: ItemEntity, catalog: CatalogSnapshot, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val leaf = catalog.path(item.locationId).lastOrNull()
-    val locColor = typeColor(leaf?.let { catalog.type(it.typeId) })
+    val locColor = typeInk(leaf?.let { catalog.type(it.typeId) })
     Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Ink.card)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Verschieben").padding(12.dp),
@@ -452,7 +458,7 @@ fun SheetHandle(modifier: Modifier = Modifier) {
     Box(modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Ink.border))
 }
 
-/** Labelled text field (52 dp, 14 dp radius, grey border). */
+/** Labelled text field (52 dp, 14 dp radius, grey border). Tapping the label or the box focuses the input. */
 @Composable
 fun LabeledField(
     label: String,
@@ -461,25 +467,32 @@ fun LabeledField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     trailing: (@Composable RowScope.() -> Unit)? = null,
-    fieldModifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus: () -> Unit = {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = Type.captionSemi, color = Ink.ink3)
+        Text(label, style = Type.captionSemi, color = Ink.ink3, modifier = Modifier.clickable(
+            interactionSource = null, indication = null, onClick = focus).clearAndSetSemantics {})
         val shape = RoundedCornerShape(14.dp)
         Row(
             Modifier.fillMaxWidth().height(52.dp).clip(shape).border(1.dp, Ink.border, shape).background(Ink.card)
+                .clickable(interactionSource = null, indication = null, onClick = focus)
                 .padding(start = 14.dp, end = if (trailing != null) 8.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = Type.body, color = Ink.ink2, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics {})
                 BasicTextField(
                     value = value, onValueChange = onValueChange, singleLine = true,
                     textStyle = Type.body.copy(color = Ink.ink), cursorBrush = SolidColor(Ink.accent),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = label },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = label },
                 )
             }
             trailing?.invoke(this)

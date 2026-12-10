@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -90,14 +91,11 @@ val LocalInventaColors = staticCompositionLocalOf { LightInventa }
 val Ink: InventaColors
     @Composable get() = LocalInventaColors.current
 
-/** Inter, bundled as variable font (OFL, see android/licenses/Inter-OFL.txt). */
-val Inter = FontFamily(
-    Font(R.font.inter, FontWeight.W400),
-    Font(R.font.inter, FontWeight.W500),
-    Font(R.font.inter, FontWeight.W600),
-    Font(R.font.inter, FontWeight.W700),
-    Font(R.font.inter, FontWeight.W800),
-)
+private fun inter(weight: Int) =
+    Font(R.font.inter, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+
+/** Inter, bundled as variable font (OFL, see android/licenses/Inter-OFL.txt); the weight axis is set per instance. */
+val Inter = FontFamily(inter(400), inter(500), inter(600), inter(700), inter(800))
 
 /** Text style with the prototype's size/weight; line height defaults to the font. */
 fun ts(size: TextUnit, weight: FontWeight = FontWeight.W400, lineHeight: TextUnit = TextUnit.Unspecified, letterSpacing: TextUnit = TextUnit.Unspecified) =

@@ -67,7 +67,7 @@ import de.techkev.inventa.ui.components.TypeTile
 import de.techkev.inventa.ui.components.isAi
 import de.techkev.inventa.ui.components.relativeDays
 import de.techkev.inventa.ui.components.shortLabel
-import de.techkev.inventa.ui.components.typeColor
+import de.techkev.inventa.ui.components.typeInk
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import de.techkev.inventa.ui.theme.ts
@@ -171,7 +171,7 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
             ) {
                 TypeTile(type, 40.dp, 12.dp, 20.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(leaf?.let(::shortLabel) ?: "Ohne Ort", style = Type.h2, color = typeColor(type))
+                    Text(leaf?.let(::shortLabel) ?: "Ohne Ort", style = Type.h2, color = typeInk(type))
                     val parents = leaf?.let { l -> catalog.path(l.id).dropLast(1) }.orEmpty()
                     Text(if (parents.isEmpty()) "Oberste Ebene" else parents.joinToString(" › ") { p -> shortLabel(p) },
                         style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)

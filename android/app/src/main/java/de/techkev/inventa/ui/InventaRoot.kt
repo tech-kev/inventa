@@ -4,9 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -125,8 +129,12 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
 
         Scaffold(
             containerColor = Ink.bg,
+            // Screens handle status/navigation bar insets themselves; only the bottom bar pads the content.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
-                SnackbarHost(snackbar) { data ->
+                // Full-screen phases: above the camera controls, like the prototype's toast.
+                SnackbarHost(snackbar, modifier = if (showNav) Modifier else Modifier.navigationBarsPadding()
+                    .padding(bottom = if (immersive.value) 168.dp else 0.dp)) { data ->
                     Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = Color(0xFF12181C), contentColor = Color.White,
                         actionColor = Color(0xFF67E8F9))
                 }
@@ -137,9 +145,9 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                     NavigationBar(
                         containerColor = Ink.card,
                         tonalElevation = 0.dp,
-                        modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-                            .padding(horizontal = 32.dp),
+                        modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
                     ) {
+                        Spacer(Modifier.width(32.dp))
                         val tabs = listOf(
                             Tab(HomeRoute, "Home", Lucide.icon(Lucide.HOME)),
                             Tab(CaptureRoute, "Erfassen", Lucide.icon(Lucide.CAMERA)),
@@ -148,7 +156,11 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                             val selected = if (tab.route == CaptureRoute) inCapture else !inCapture
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { nav.switchTab(tab.route) },
+                                onClick = {
+                                    // Re-selecting Home goes back to its top level.
+                                    if (selected) { if (tab.route == HomeRoute) nav.popBackStack(HomeRoute, inclusive = false) }
+                                    else nav.switchTab(tab.route)
+                                },
                                 label = { Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500)) },
                                 icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -158,6 +170,7 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                                 ),
                             )
                         }
+                        Spacer(Modifier.width(32.dp))
                     }
                 }
             },
