@@ -3,7 +3,9 @@ package de.techkev.inventa.nfc
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -27,7 +29,12 @@ class Feedback @Inject constructor(@ApplicationContext private val context: Cont
     fun tick() = vibrate(longArrayOf(0, 20))
 
     private fun vibrate(pattern: LongArray) {
-        val vm = context.getSystemService(VibratorManager::class.java) ?: return
-        vm.defaultVibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        } ?: return
+        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
     }
 }

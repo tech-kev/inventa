@@ -28,7 +28,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.db.LocationEntity
 import de.techkev.inventa.data.repo.InventoryRepository
-import de.techkev.inventa.ui.components.TypeIcon
+import de.techkev.inventa.ui.components.TypeTile
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -78,7 +78,7 @@ fun LocationEditDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             FilterChip(selected = typeId == t.id, onClick = { typeId = t.id }, label = { Text(t.name) },
-                                leadingIcon = { TypeIcon(t, 22.dp) })
+                                leadingIcon = { TypeTile(t, 24.dp, 6.dp, 16.dp) })
                         }
                     }
                 }

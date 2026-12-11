@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
@@ -67,16 +69,23 @@ fun CameraPermissionGate(content: @Composable () -> Unit) {
 /**
  * Camera with photo capture and on-device QR detection (ML Kit).
  * `onQr` receives each newly seen code; pass null to switch detection off.
+ * Preview and photos are 4:3; `flashMode` is an `ImageCapture.FLASH_MODE_*`.
  */
 @Composable
-fun rememberCamera(onQr: ((String) -> Unit)?): LifecycleCameraController {
+fun rememberCamera(onQr: ((String) -> Unit)?, flashMode: Int = ImageCapture.FLASH_MODE_AUTO): LifecycleCameraController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val controller = remember {
         LifecycleCameraController(context).apply {
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+            val ratio = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .build()
+            previewResolutionSelector = ratio
+            imageCaptureResolutionSelector = ratio
         }
     }
+    LaunchedEffect(flashMode) { controller.imageCaptureFlashMode = flashMode }
     val scanner: BarcodeScanner = remember {
         BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }

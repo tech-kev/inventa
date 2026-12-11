@@ -1,40 +1,53 @@
 package de.techkev.inventa.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AddAPhoto
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -44,45 +57,57 @@ import androidx.navigation.toRoute
 import de.techkev.inventa.ui.capture.CaptureScreen
 import de.techkev.inventa.ui.components.LocalCatalog
 import de.techkev.inventa.ui.components.LocalServerUrl
+import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.SyncIndicator
-import de.techkev.inventa.ui.inbox.InboxScreen
+import de.techkev.inventa.ui.home.HomeScreen
+import de.techkev.inventa.ui.home.LocationScreen
 import de.techkev.inventa.ui.items.ItemScreen
-import de.techkev.inventa.ui.locations.LocationScreen
-import de.techkev.inventa.ui.locations.LocationsScreen
 import de.techkev.inventa.ui.login.LoginScreen
 import de.techkev.inventa.ui.move.MoveScreen
-import de.techkev.inventa.ui.scan.ScanScreen
-import de.techkev.inventa.ui.search.SearchScreen
 import de.techkev.inventa.ui.settings.SettingsScreen
+import de.techkev.inventa.ui.theme.Ink
+import de.techkev.inventa.ui.theme.ts
 
 val LocalAppVm = compositionLocalOf<AppViewModel> { error("no AppViewModel") }
 val LocalSnackbar = compositionLocalOf { SnackbarHostState() }
 
-/** Sync status + profile; shown in the top bar of every main screen. */
+/** Set by full-screen phases (camera, history) to hide the bottom navigation. */
+val LocalImmersive = compositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
+
+/** Sync cloud + profile avatar; top right on the main screens. */
 @Composable
 fun TopBarActions(nav: NavHostController) {
     val vm = LocalAppVm.current
     val state by vm.syncStatus.state.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val session by vm.session.collectAsStateWithLifecycle()
     SyncIndicator(state, pending, vm::syncNow)
-    IconButton(onClick = { nav.navigate(SettingsRoute) }) {
-        Icon(Icons.Outlined.AccountCircle, contentDescription = "Profil und Einstellungen")
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { nav.navigate(SettingsRoute) }
+            .semantics { contentDescription = "Profil und Einstellungen" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Ink.strong), contentAlignment = Alignment.Center) {
+            Text(session.displayName.trim().take(1).uppercase().ifBlank { "?" }, style = ts(14.sp, FontWeight.W700), color = Ink.onStrong)
+        }
     }
 }
 
-private data class Tab(val route: Any, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class Tab(val route: Any, val label: String, val icon: ImageVector)
 
 @Composable
 fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
     val session by vm.session.collectAsStateWithLifecycle()
     val catalog by vm.catalog.snapshot.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val immersive = remember { mutableStateOf(false) }
 
     CompositionLocalProvider(
         LocalAppVm provides vm,
         LocalSnackbar provides snackbar,
         LocalServerUrl provides session.serverUrl,
         LocalCatalog provides catalog,
+        LocalImmersive provides immersive,
     ) {
         if (!session.loggedIn) {
             LoginScreen()
@@ -92,80 +117,74 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
         LaunchedEffect(Unit) {
             vm.events.collect { e ->
                 when (e) {
-                    is AppEvent.OpenLocation -> nav.navigate(LocationRoute(e.id)) { launchSingleTop = true }
+                    is AppEvent.OpenLocation -> nav.openLocationInHome(e.id)
                     is AppEvent.Message -> snackbar.showSnackbar(e.text)
                 }
             }
         }
         val backStack by nav.currentBackStackEntryAsState()
         val dest = backStack?.destination
-        val fullScreen = dest?.let { it.hasRoute<CaptureRoute>() || it.hasRoute<ScanRoute>() || it.hasRoute<MoveRoute>() } ?: false
-        val inboxCount by vm.inboxCount.collectAsStateWithLifecycle()
+        val inCapture = dest?.hasRoute<CaptureRoute>() == true
+        val showNav = !immersive.value && dest?.hasRoute<MoveRoute>() != true
 
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
+            containerColor = Ink.bg,
+            // Screens handle status/navigation bar insets themselves; only the bottom bar pads the content.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                // Full-screen phases: above the camera controls, like the prototype's toast.
+                SnackbarHost(snackbar, modifier = if (showNav) Modifier else Modifier.navigationBarsPadding()
+                    .padding(bottom = if (immersive.value) 168.dp else 0.dp)) { data ->
+                    Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = Color(0xFF12181C), contentColor = Color.White,
+                        actionColor = Color(0xFF67E8F9))
+                }
+            },
             bottomBar = {
-                if (!fullScreen) {
-                    NavigationBar {
+                if (showNav) {
+                    val border = Ink.navBorder
+                    NavigationBar(
+                        containerColor = Ink.card,
+                        tonalElevation = 0.dp,
+                        modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+                    ) {
+                        Spacer(Modifier.width(32.dp))
                         val tabs = listOf(
-                            Tab(SearchRoute, "Suchen", Icons.Outlined.Search),
-                            Tab(CaptureRoute(), "Erfassen", Icons.Outlined.AddAPhoto),
-                            Tab(InboxRoute, "Inbox", Icons.Outlined.Inbox),
-                            Tab(LocationsRoute, "Orte", Icons.Outlined.Place),
+                            Tab(HomeRoute, "Home", Lucide.icon(Lucide.HOME)),
+                            Tab(CaptureRoute, "Erfassen", Lucide.icon(Lucide.CAMERA)),
                         )
                         for (tab in tabs) {
-                            val selected = when (tab.route) {
-                                SearchRoute -> dest?.hasRoute<SearchRoute>() == true
-                                InboxRoute -> dest?.hasRoute<InboxRoute>() == true
-                                LocationsRoute -> dest?.hasRoute<LocationsRoute>() == true || dest?.hasRoute<LocationRoute>() == true
-                                else -> false
-                            }
-                            val isCapture = tab.route is CaptureRoute
+                            val selected = if (tab.route == CaptureRoute) inCapture else !inCapture
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    if (isCapture) {
-                                        nav.navigate(CaptureRoute())
-                                    } else {
-                                        nav.navigate(tab.route) {
-                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                                    // Re-selecting Home goes back to its top level.
+                                    if (selected) { if (tab.route == HomeRoute) nav.popBackStack(HomeRoute, inclusive = false) }
+                                    else nav.switchTab(tab.route)
                                 },
-                                label = { Text(tab.label) },
-                                icon = {
-                                    if (isCapture) {
-                                        // The capture button stands out: large, filled, primary.
-                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(52.dp)) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(tab.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                                            }
-                                        }
-                                    } else if (tab.route == InboxRoute && inboxCount > 0) {
-                                        BadgedBox(badge = { Badge { Text("$inboxCount") } }) { Icon(tab.icon, contentDescription = null) }
-                                    } else {
-                                        Icon(tab.icon, contentDescription = null)
-                                    }
-                                },
+                                label = { Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500)) },
+                                icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Ink.onTonal, unselectedIconColor = Ink.ink2,
+                                    selectedTextColor = Ink.ink, unselectedTextColor = Ink.ink,
+                                    indicatorColor = Ink.selected,
+                                ),
                             )
                         }
+                        Spacer(Modifier.width(32.dp))
                     }
                 }
             },
         ) { padding ->
-            NavHost(nav, startDestination = SearchRoute, modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
-                composable<SearchRoute> { SearchScreen(nav) }
-                composable<InboxRoute> { InboxScreen(nav) }
-                composable<LocationsRoute> { LocationsScreen(nav) }
-                composable<LocationRoute> { LocationScreen(nav, it.toRoute<LocationRoute>().id) }
-                composable<ItemRoute> { ItemScreen(nav, it.toRoute<ItemRoute>().id) }
-                composable<CaptureRoute> { CaptureScreen(nav, it.toRoute<CaptureRoute>().locationId) }
-                composable<MoveRoute> { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
-                composable<ScanRoute> { ScanScreen(nav) }
-                composable<SettingsRoute> { SettingsScreen(nav) }
+            Column(Modifier.fillMaxSize().background(Ink.bg)) {
+                NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxWidth().weight(1f)
+                    .padding(bottom = padding.calculateBottomPadding())) {
+                    composable<HomeRoute> { HomeScreen(nav) }
+                    composable<LocationRoute> { LocationScreen(nav) }
+                    composable<ItemRoute> { ItemScreen(nav, it.toRoute<ItemRoute>().id) }
+                    composable<CaptureRoute> { CaptureScreen(nav) }
+                    composable<MoveRoute> { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
+                    composable<SettingsRoute> { SettingsScreen(nav) }
+                }
             }
         }
     }

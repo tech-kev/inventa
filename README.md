@@ -72,11 +72,21 @@ Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-perm
 
 Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start fragt die App nach dem Link zu deinem Inventa (z. B. `https://inventa.example.org`), Benutzername und Passwort. Den Link kannst du auch per QR-Code eines gedruckten Etiketts übernehmen. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
 
-- **Suchen:** Suchfeld, zuletzt hinzugefügte Gegenstände, zuletzt besuchte Orte, großer Scan-Button.
-- **Erfassen:** Tag anhalten oder QR scannen, dann fotografieren. Nach jedem Foto optional Notiz (Diktat über die Tastatur) und Menge, „Nächster Gegenstand“. Funktioniert komplett offline.
-- **Inbox:** KI-Vorschläge nach rechts wischen zum Bestätigen, Tippen zum Bearbeiten.
-- **Orte:** Baum, Ortsseite mit „Gegenstände hinzufügen“, „Tag beschreiben“, „Bearbeiten“. Lange drücken zum Verschieben.
-- Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler).
+Die App hat zwei Tabs:
+
+- **Home:** Suchfeld mit Filter-Button (Bereich, Kategorie, Status, Zeitraum), darunter „Meine Orte“. Ein Ort öffnet seine Ebene mit Nummer, Tag-Status, „Gegenstände erfassen“, Unterorten und Inhalt. Die Suche dort gilt nur für diesen Ort und seine Unterorte. Über „+ Ort“ und „Unterort“ legst du Orte an und beschreibst gleich den NFC-Tag. Lange drücken verschiebt einen Ort oder Gegenstand, per Tag-Scan oder aus der Liste.
+- **Erfassen:** Tag anhalten, QR-Code scannen oder Ort aus der Liste wählen, dann fotografieren (4:3, Blitz Auto/An/Aus). Nach jedem Foto optional Notiz (Diktat über die Tastatur) und Menge, dann „Nächster Gegenstand“. Der Verlauf zeigt alles aus der laufenden Erfassung, dort kannst du nachbearbeiten und löschen. Fotos, Notizen und die offene Erfassung liegen sofort auf dem Gerät und überstehen auch einen Absturz. Funktioniert komplett offline.
+- Ein **unbekannter NFC-Tag** im Erfassen-Tab legt direkt einen neuen Ort an und beschreibt den Tag.
+- **KI-Vorschläge** bestätigst du in der Web-Oberfläche. In der App sind sie als „KI-Vorschlag“ markiert.
+- Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler), das Profil führt zu den Einstellungen.
+
+| Home | Ort | Gegenstand |
+|---|---|---|
+| ![Home mit Meine Orte](screenshots/app-home.png) | ![Ort-Ebene](screenshots/app-ort.png) | ![Detailansicht](screenshots/app-detail.png) |
+| **Erfassen** | **Kamera und Notiz** | **Verlauf** |
+| ![Erfassen-Start](screenshots/app-erfassen.png) | ![Kamera mit Notiz-Sheet](screenshots/app-kamera-notiz.png) | ![Verlauf der Erfassung](screenshots/app-verlauf.png) |
+| **Filter** | **Neuer Ort** | **Verschieben** |
+| ![Filter](screenshots/app-filter.png) | ![Neuer Ort](screenshots/app-neuer-ort.png) | ![Verschieben](screenshots/app-verschieben.png) |
 
 Release-Builds und die nötigen GitHub-Secrets: [docs/release-secrets.md](docs/release-secrets.md).
 
@@ -89,7 +99,7 @@ Nur für angeklickte Links (z. B. eine Tag-URL im Chat) braucht Android zusätzl
 ## Tags beschreiben
 
 1. NTAG213, NTAG215 oder NTAG216 besorgen (Aufkleber oder Schlüsselanhänger, gibt es günstig im 50er-Pack).
-2. In der App den Ort öffnen, **Tag beschreiben** tippen und den Tag an die Rückseite halten.
+2. In der App den Ort öffnen, **Tag zuordnen** tippen und den Tag an die Rückseite halten. Bei einem neuen Ort geht das direkt beim Anlegen („Anlegen und Tag beschreiben“).
 3. Gehört der Tag schon zu einem anderen Ort, fragt die App vor dem Überschreiben nach.
 
 Standardmäßig setzt die App einen **Schreibschutz per Passwort** (Lesen bleibt für jedes Handy frei). Das Passwort leitet der Server aus dem App-Secret ab, die App kann geschützte Tags deshalb jederzeit neu beschreiben. Lock-Bits werden nie gesetzt, der Schutz ist umkehrbar. Hintergründe: [docs/nfc.md](docs/nfc.md).

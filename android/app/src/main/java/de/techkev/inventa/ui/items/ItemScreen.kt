@@ -1,5 +1,7 @@
 package de.techkev.inventa.ui.items
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,45 +9,40 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DriveFileMove
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,10 +53,24 @@ import de.techkev.inventa.data.api.HistoryEntry
 import de.techkev.inventa.data.api.InventaApi
 import de.techkev.inventa.data.db.ItemEntity
 import de.techkev.inventa.data.repo.InventoryRepository
+import de.techkev.inventa.ui.LocalAppVm
 import de.techkev.inventa.ui.LocationRoute
 import de.techkev.inventa.ui.MoveRoute
+import de.techkev.inventa.ui.components.AiBadge
+import de.techkev.inventa.ui.components.InventaSheet
 import de.techkev.inventa.ui.components.LocalCatalog
+import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.PhotoImage
+import de.techkev.inventa.ui.components.RoundIconButton
+import de.techkev.inventa.ui.components.TonalButton
+import de.techkev.inventa.ui.components.TypeTile
+import de.techkev.inventa.ui.components.isAi
+import de.techkev.inventa.ui.components.relativeDays
+import de.techkev.inventa.ui.components.shortLabel
+import de.techkev.inventa.ui.components.typeInk
+import de.techkev.inventa.ui.theme.Ink
+import de.techkev.inventa.ui.theme.Type
+import de.techkev.inventa.ui.theme.ts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,94 +111,151 @@ class ItemViewModel @Inject constructor(private val repo: InventoryRepository, p
 
 private val timeFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.systemDefault())
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewModel()) {
     LaunchedEffect(id) { vm.load(id) }
     val item by vm.item.collectAsStateWithLifecycle()
     val photos by vm.photos.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
-    var edit by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    val appVm = LocalAppVm.current
+    var edit by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = {},
-            navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") } },
-            actions = { IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Löschen") } },
-        )
-    }) { padding ->
-        val it = item ?: return@Scaffold
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", { nav.popBackStack() })
+            Spacer(Modifier.weight(1f))
+            RoundIconButton(Lucide.icon(Lucide.TRASH), "Löschen", { confirmDelete = true })
+        }
+        val it = item ?: return@Column
         val title = catalog.title(it)
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            if (photos.isNotEmpty()) {
-                val pager = rememberPagerState { photos.size }
-                Box {
-                    HorizontalPager(pager, modifier = Modifier.fillMaxWidth().aspectRatio(1f)) { page ->
+        val ai = catalog.isAi(it)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Photos
+            val shape = RoundedCornerShape(24.dp)
+            Box(Modifier.fillMaxWidth().height(300.dp).clip(shape)) {
+                if (photos.isEmpty()) {
+                    PhotoImage(null, contentDescription = "Kein Foto", category = it.category, modifier = Modifier.fillMaxSize(),
+                        placeholderIconSize = 112.dp)
+                } else {
+                    val pager = rememberPagerState { photos.size }
+                    HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
                         PhotoImage(photos[page], "$title, Foto ${page + 1} von ${photos.size}", Modifier.fillMaxSize(),
-                            preferOriginal = true, contentScale = ContentScale.Fit)
+                            preferOriginal = true, contentScale = ContentScale.Crop, category = it.category, placeholderIconSize = 112.dp)
                     }
-                    if (photos.size > 1) Text("${pager.currentPage + 1}/${photos.size}", modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                        style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xC712181C)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        Text("${pager.currentPage + 1} / ${photos.size}", style = Type.captionSemi, color = Color.White)
+                    }
                 }
             }
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontStyle = if (it.name.isBlank()) FontStyle.Italic else FontStyle.Normal)
-                if (it.name.isBlank() && catalog.suggestion(it.id) != null) {
-                    Text("KI-Vorschlag, noch nicht bestätigt", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            // Name
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = Type.title, color = Ink.ink, fontStyle = if (ai) FontStyle.Italic else FontStyle.Normal)
+                if (ai) AiBadge()
+            }
+            // Location
+            val leaf = it.locationId?.let { l -> catalog.locations[l] }
+            val type = leaf?.let { l -> catalog.type(l.typeId) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.card)
+                    .clickable(enabled = leaf != null, role = Role.Button) { leaf?.let { l -> nav.navigate(LocationRoute(l.id)) } }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TypeTile(type, 40.dp, 12.dp, 20.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(leaf?.let(::shortLabel) ?: "Ohne Ort", style = Type.h2, color = typeInk(type))
+                    val parents = leaf?.let { l -> catalog.path(l.id).dropLast(1) }.orEmpty()
+                    Text(if (parents.isEmpty()) "Oberste Ebene" else parents.joinToString(" › ") { p -> shortLabel(p) },
+                        style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Menge: ${it.quantity}")
-                    if (it.category.isNotBlank()) Text(it.category, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    catalog.pathLabel(it.locationId),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(enabled = it.locationId != null) { it.locationId?.let { l -> nav.navigate(LocationRoute(l)) } }
-                        .padding(vertical = 6.dp),
-                )
-                if (it.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    it.tags.forEach { t -> SuggestionChip(onClick = {}, label = { Text(t) }) }
-                }
-                if (it.description.isNotBlank()) Text(it.description)
-                if (it.userNote.isNotBlank()) Text("Notiz: ${it.userNote}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    FilledTonalButton(onClick = { nav.navigate(MoveRoute("item", it.id)) }, modifier = Modifier.weight(1f).height(52.dp)) {
-                        Icon(Icons.Outlined.DriveFileMove, null); Text("  Verschieben")
+                if (leaf != null) Icon(Lucide.icon(Lucide.CHEVRON_RIGHT), contentDescription = null, tint = Ink.ink2, modifier = Modifier.size(20.dp))
+            }
+            // Facts
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Fact("Menge", "${it.quantity}", Modifier.weight(1f))
+                Fact("Kategorie", it.category.ifBlank { "–" }, Modifier.weight(1f))
+                Fact("Erfasst", relativeDays(it.createdAt), Modifier.weight(1f))
+            }
+            if (it.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                it.tags.forEach { t ->
+                    Box(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(Ink.card)
+                        .border(1.dp, Ink.borderSoft, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(t, style = Type.small, color = Ink.ink)
                     }
-                    FilledTonalButton(onClick = { edit = true }, modifier = Modifier.weight(1f).height(52.dp)) {
-                        Icon(Icons.Outlined.Edit, null); Text("  Bearbeiten")
-                    }
                 }
-                AssistChip(onClick = { showHistory = true; vm.loadHistory() }, label = { Text("Verlauf") },
-                    leadingIcon = { Icon(Icons.Outlined.History, null) })
+            }
+            if (it.description.isNotBlank()) Text(it.description, style = ts(16.sp, lineHeight = 24.sp), color = Ink.ink)
+            if (it.userNote.isNotBlank()) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.card).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Deine Notiz beim Erfassen", style = Type.caption, color = Ink.ink2)
+                    Text(it.userNote, style = ts(14.sp, lineHeight = 20.sp), color = Ink.ink)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TonalButton("Verschieben", { nav.navigate(MoveRoute("item", it.id)) }, Modifier.weight(1f), icon = Lucide.icon(Lucide.MOVE))
+                TonalButton("Bearbeiten", { edit = true }, Modifier.weight(1f), icon = Lucide.icon(Lucide.EDIT))
+            }
+            Row(
+                Modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { showHistory = true; vm.loadHistory() }
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Ink.borderSoft, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Lucide.icon(Lucide.HISTORY), contentDescription = null, tint = Ink.ink2, modifier = Modifier.size(16.dp))
+                    Text("Verlauf", style = Type.smallSemi, color = Ink.ink)
+                }
             }
         }
         if (edit) ItemEditSheet(it, "Bearbeiten", "Speichern", onDismiss = { edit = false }) { updated ->
             vm.save(updated)
             edit = false
         }
-        if (showHistory) ModalBottomSheet(onDismissRequest = { showHistory = false }) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Verlauf", style = MaterialTheme.typography.titleLarge)
-                vm.historyError?.let { e -> Text(e, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (showHistory) InventaSheet(onDismiss = { showHistory = false }) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Verlauf", style = Type.h1, color = Ink.ink)
+                vm.historyError?.let { e -> Text(e, style = Type.small, color = Ink.ink2) }
                 vm.history?.forEach { h ->
-                    Column {
-                        Text(h.summary.ifBlank { h.action })
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(h.summary.ifBlank { h.action }, style = Type.body, color = Ink.ink)
                         Text("${h.user ?: "System"} · ${runCatching { timeFmt.format(Instant.parse(h.createdAt)) }.getOrDefault(h.createdAt)}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            style = Type.caption, color = Ink.ink2)
                     }
                 }
-                Text("", modifier = Modifier.padding(bottom = 24.dp))
             }
         }
         if (confirmDelete) AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Gegenstand löschen?") },
-            text = { Text("„$title“ wird mit allen Fotos gelöscht.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete { nav.popBackStack() } }) { Text("Löschen") } },
+            containerColor = Ink.card,
+            title = { Text("Gegenstand löschen?", style = Type.h1) },
+            text = { Text("„$title“ wird mit allen Fotos gelöscht.", style = Type.small) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.delete {
+                        nav.popBackStack()
+                        appVm.message("Gegenstand gelöscht")
+                    }
+                }) { Text("Löschen", color = Ink.dangerInk) }
+            },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
         )
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Ink.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = Type.caption, color = Ink.ink2)
+        Text(value, style = ts(16.sp, FontWeight.W700), color = Ink.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
