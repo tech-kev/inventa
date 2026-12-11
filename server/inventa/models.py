@@ -154,6 +154,8 @@ class Item(SyncMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="new", index=True)
     synonyms: Mapped[list] = mapped_column(JSON, default=list)
     ai_attempts: Mapped[int] = mapped_column(default=0)
+    # Correction from the web UI for the next analysis ("Neu analysieren"); not synced.
+    ai_hint: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     tags: Mapped[list[Tag]] = relationship(secondary="item_tags", lazy="selectin", order_by="Tag.name")
 

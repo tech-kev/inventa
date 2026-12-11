@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { api } from '@/lib/api'
 import type { Location, LocationType, User } from '@/lib/types'
 
@@ -6,6 +7,8 @@ export interface Me {
   user: User
   device_id: string | null
   base_url: string
+  nfc_write_protect?: boolean
+  max_upload_mb?: number
 }
 
 export function useMe() {
@@ -22,5 +25,46 @@ export function useLocationTypes() {
 
 export function useTypeMap() {
   const { data } = useLocationTypes()
-  return new Map((data ?? []).map((t) => [t.id, t]))
+  return useMemo(() => new Map((data ?? []).map((t) => [t.id, t])), [data])
+}
+
+export function useTypeColor(typeId: string | null | undefined): string | undefined {
+  const types = useTypeMap()
+  return typeId ? types.get(typeId)?.color : undefined
+}
+
+export function useCategories() {
+  return useQuery({ queryKey: ['categories'], queryFn: () => api.get<{ name: string; count: number }[]>('/api/categories') })
+}
+
+export function useInboxCount() {
+  return useQuery({
+    queryKey: ['inbox-count'],
+    queryFn: () => api.get<{ count: number }>('/api/inbox/count'),
+    refetchInterval: 30_000,
+    retry: false,
+  })
+}
+
+export interface InboxStats {
+  pending: number
+  estimated_cost_usd: number | null
+  trigger: 'auto' | 'manual'
+  paused: boolean
+  pause_reason: string | null
+  confirm_threshold: number
+  batch: boolean
+  batch_active_items: number
+  batch_note: string | null
+  month_cost_usd?: number
+  budget_usd?: number
+}
+
+export function useInboxStats(enabled = true) {
+  return useQuery({
+    queryKey: ['inbox-stats'],
+    queryFn: () => api.get<InboxStats>('/api/inbox/stats'),
+    refetchInterval: 30_000,
+    enabled,
+  })
 }

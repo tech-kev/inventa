@@ -25,6 +25,10 @@ log = logging.getLogger("inventa.ai")
 
 _run_lock = threading.Lock()
 _manual_requested = threading.Event()
+# Manual runs may be limited to single items ("Neu analysieren" in the inbox).
+_manual_lock = threading.Lock()
+_manual_all = False
+_manual_ids: set[str] = set()
 
 # Rough per-item token use for cost estimates before any real jobs exist.
 EST_PROMPT_TOKENS_PER_ITEM = 1400
@@ -40,6 +44,7 @@ class QueueEntry:
     quantity: int
     path: str
     uploaded_at: datetime
+    hint: str = ""
 
 
 @dataclass
@@ -94,7 +99,7 @@ def queue(db: Session) -> list[QueueEntry]:
             continue
         loc = db.get(Location, item.location_id) if item.location_id else None
         out.append(QueueEntry(item.id, photo.id, photo.ai_path, item.user_note or "", item.quantity,
-                              loc_svc.path_text(db, loc) if loc else "", photo.uploaded_at))
+                              loc_svc.path_text(db, loc) if loc else "", photo.uploaded_at, item.ai_hint or ""))
     return out
 
 
@@ -108,21 +113,43 @@ def due(db: Session, entries: list[QueueEntry], now: datetime | None = None) -> 
     return (now or utcnow()) - newest >= timedelta(minutes=int(st.get(db, "ai_trigger_idle_minutes")))
 
 
-def request_manual_run() -> None:
+def request_manual_run(item_ids: set[str] | None = None) -> None:
+    """Ask for a run outside the automatic trigger; `item_ids` limits it to those items."""
+    global _manual_all
+    with _manual_lock:
+        if item_ids is None:
+            _manual_all = True
+        else:
+            _manual_ids.update(item_ids)
     _manual_requested.set()
+
+
+def _take_manual_request() -> tuple[bool, set[str] | None]:
+    """(requested, only these ids or None for all)."""
+    global _manual_all
+    requested = _manual_requested.is_set()
+    _manual_requested.clear()
+    with _manual_lock:
+        only = None if _manual_all or not _manual_ids else set(_manual_ids)
+        _manual_all = False
+        _manual_ids.clear()
+    return requested, only
 
 
 # --- request building -----------------------------------------------------------
 
 
 def context_block(index: int, e: QueueEntry) -> str:
-    return (
+    block = (
         f"Bild {index}\n"
         f"item_id: {e.item_id}\n"
         f"Nutzer-Notiz: {e.note.strip() or '–'}\n"
         f"Menge: {e.quantity}\n"
         f"Ort: {e.path or '–'}"
     )
+    if e.hint.strip():
+        block += f"\nKorrektur des Nutzers zum letzten Vorschlag (bitte berücksichtigen): {e.hint.strip()}"
+    return block
 
 
 def build_messages(prompt: str, entries: list[QueueEntry], image_url) -> list[dict]:
@@ -182,6 +209,7 @@ def apply_results(db: Session, job: AiJob, model: str, requested: list[str], con
                             confidence=entry["confidence"], model=model, raw_json={"entry": entry}))
         if item.status == "ai_pending":
             item.status = "suggested"
+        item.ai_hint = ""
         activity.log(db, None, "ai_suggested", "item", item_id, entry["name"], {"confidence": entry["confidence"]})
     mark_failed(db, retry, max_attempts)
     return len(valid), retry
@@ -248,15 +276,17 @@ def run_once(force: bool = False) -> dict | None:
     if not _run_lock.acquire(blocking=False):
         return None
     try:
-        force = force or _manual_requested.is_set()
-        _manual_requested.clear()
+        requested, only = _take_manual_request()
         with SessionLocal() as db:
             s = state(db)
             if s.paused:
                 return {"skipped": s.reason}
             entries = queue(db)
             trigger = st.get(db, "ai_trigger")
-            if not entries or (not force and (trigger != "auto" or not due(db, entries))):
+            auto_due = trigger == "auto" and due(db, entries)
+            if requested and not force and only is not None and not auto_due:
+                entries = [e for e in entries if e.item_id in only]
+            if not entries or not (force or requested or auto_due):
                 return {"skipped": "nichts fällig"}
             api_key = st.get_secret(db, "openrouter_api_key")
             model = st.get(db, "ai_model")

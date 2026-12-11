@@ -36,3 +36,71 @@ def test_location_search_by_number(client):
     client.post("/api/locations", json={"name": "Keller"})
     r = client.get("/api/search", params={"q": "#1"}).json()
     assert r["locations"][0]["name"] == "Keller"
+
+
+def _filter_fixture(client):
+    keller = client.post("/api/locations", json={"name": "Keller"}).json()
+    regal = client.post("/api/locations", json={"name": "Regal", "parent_id": keller["id"]}).json()
+    garage = client.post("/api/locations", json={"name": "Garage"}).json()
+    a = client.post("/api/items", json={"location_id": regal["id"], "name": "Kabeltrommel", "category": "Elektro"}).json()
+    b = client.post("/api/items", json={"location_id": garage["id"], "name": "Kabelbinder", "category": "Werkzeug"}).json()
+    c = client.post("/api/items", json={"location_id": keller["id"], "name": "Lichterkette", "category": "Deko"}).json()
+    return {"keller": keller, "regal": regal, "garage": garage, "a": a, "b": b, "c": c}
+
+
+def _names(client, **params):
+    r = client.get("/api/search", params=params)
+    assert r.status_code == 200, r.text
+    return sorted(i["name"] for i in r.json()["items"])
+
+
+def test_search_filters_by_category_and_area(client):
+    f = _filter_fixture(client)
+    assert _names(client, q="kabel") == ["Kabelbinder", "Kabeltrommel"]
+    assert _names(client, q="kabel", category="Elektro") == ["Kabeltrommel"]
+    assert _names(client, q="kabel", category=["Elektro", "Werkzeug"]) == ["Kabelbinder", "Kabeltrommel"]
+    # area = top-level location including its whole subtree
+    assert _names(client, q="kabel", area=f["keller"]["id"]) == ["Kabeltrommel"]
+    assert _names(client, area=[f["keller"]["id"], f["garage"]["id"]]) == ["Kabelbinder", "Kabeltrommel", "Lichterkette"]
+    assert _names(client, location_id=f["regal"]["id"]) == ["Kabeltrommel"]
+    # Filters without a query list matching items; nothing at all returns nothing.
+    assert _names(client, category="Deko") == ["Lichterkette"]
+    assert _names(client) == []
+
+
+def test_search_filters_by_status_and_age(client, data_dir):
+    from datetime import timedelta
+
+    from inventa.db import WriteSession
+    from inventa.models import Item, utcnow
+
+    f = _filter_fixture(client)
+    client.patch(f"/api/items/{f['a']['id']}", json={"status": "suggested"})
+    assert _names(client, q="kabel", status="open") == ["Kabeltrommel"]
+    assert _names(client, q="kabel", status="confirmed") == ["Kabelbinder"]
+    assert client.get("/api/search", params={"status": "maybe"}).status_code == 422
+
+    with WriteSession() as db:
+        db.get(Item, f["b"]["id"]).created_at = utcnow() - timedelta(days=20)
+        db.commit()
+    assert _names(client, q="kabel", since_days=7) == ["Kabeltrommel"]
+    assert _names(client, q="kabel", since_days=30) == ["Kabelbinder", "Kabeltrommel"]
+
+
+def test_search_scope_limits_locations(client):
+    f = _filter_fixture(client)
+    r = client.get("/api/search", params={"q": "regal", "area": f["garage"]["id"]}).json()
+    assert r["locations"] == []
+    r = client.get("/api/search", params={"q": "regal", "area": f["keller"]["id"]}).json()
+    assert [loc["name"] for loc in r["locations"]] == ["Regal"]
+
+
+def test_categories_endpoint(client):
+    _filter_fixture(client)
+    client.post("/api/items", json={"name": "Lötkolben", "category": "Elektro"})
+    client.post("/api/items", json={"name": "Ohne Kategorie"})
+    deleted = client.post("/api/items", json={"name": "Weg", "category": "Alt"}).json()
+    client.delete(f"/api/items/{deleted['id']}")
+    assert client.get("/api/categories").json() == [
+        {"name": "Elektro", "count": 2}, {"name": "Deko", "count": 1}, {"name": "Werkzeug", "count": 1},
+    ]

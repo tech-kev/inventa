@@ -1,57 +1,49 @@
-import { useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
+import { useState } from 'react'
 import { Field, Section } from './Field'
-import { type Settings, useSaveSettings } from './useSettings'
+import { type Settings, useSettingsForm } from './useSettings'
 
 export function GeneralTab({ settings }: { settings: Settings }) {
-  const save = useSaveSettings()
-  const [baseUrl, setBaseUrl] = useState(settings.base_url)
-  const [pkg, setPkg] = useState(settings.app_package_name)
+  const address = useSettingsForm(settings, ['base_url'])
+  const links = useSettingsForm(settings, ['app_package_name', 'app_cert_fingerprints'])
+  const uploads = useSettingsForm(settings, ['max_upload_mb'])
+  // Fingerprints are edited as text, one per line.
   const [fps, setFps] = useState(settings.app_cert_fingerprints.join('\n'))
-  const [maxMb, setMaxMb] = useState(settings.max_upload_mb)
-  useEffect(() => {
-    setBaseUrl(settings.base_url)
-    setPkg(settings.app_package_name)
-    setFps(settings.app_cert_fingerprints.join('\n'))
-    setMaxMb(settings.max_upload_mb)
-  }, [settings])
+  const parseFps = (text: string) => text.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
 
   return (
-    <form
-      className="space-y-6"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate({
-          values: {
-            base_url: baseUrl,
-            app_package_name: pkg,
-            app_cert_fingerprints: fps.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean),
-            max_upload_mb: maxMb,
-          },
-        })
-      }}
-    >
-      <Section title="Adresse" description="Diese URL steht in allen NFC-Tags und QR-Codes.">
-        <Field label="Basis-URL" htmlFor="g-url" hint="Wenn du sie änderst, passen bereits gedruckte Etiketten und beschriebene Tags nicht mehr.">
-          <Input id="g-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+    <>
+      <Section title="Adresse" dirty={address.dirty} saving={address.saving} onSave={() => address.save()}>
+        <Field label="Basis-URL" hint="Diese URL steht in allen NFC-Tags und QR-Codes. Wenn du sie änderst, passen bereits gedruckte Etiketten und beschriebene Tags nicht mehr.">
+          <input className="field-input" value={address.values.base_url} onChange={(e) => address.set('base_url', e.target.value)} />
         </Field>
       </Section>
-      <Section title="Android App Links" description="Damit Tag-URLs direkt die App öffnen. Wird unter /.well-known/assetlinks.json ausgeliefert.">
-        <Field label="Paketname" htmlFor="g-pkg">
-          <Input id="g-pkg" value={pkg} onChange={(e) => setPkg(e.target.value)} />
+      <Section
+        title="Android App Links"
+        description="Damit Tag-URLs direkt die App öffnen. Wird unter /.well-known/assetlinks.json ausgeliefert."
+        dirty={links.dirty}
+        saving={links.saving}
+        onSave={() => links.save()}
+      >
+        <Field label="Paketname">
+          <input className="field-input" value={links.values.app_package_name} onChange={(e) => links.set('app_package_name', e.target.value)} />
         </Field>
-        <Field label="SHA-256-Zertifikat-Fingerprints" htmlFor="g-fp" hint="Einer pro Zeile, Format AB:CD:… (siehe docs/app-links.md).">
-          <Textarea id="g-fp" rows={3} value={fps} onChange={(e) => setFps(e.target.value)} className="font-mono text-xs" />
+        <Field label="SHA-256-Zertifikat-Fingerprints" hint="Einer pro Zeile, Format AB:CD:… (siehe docs/app-links.md).">
+          <textarea
+            className="field-input font-mono text-xs"
+            rows={3}
+            value={fps}
+            onChange={(e) => {
+              setFps(e.target.value)
+              links.set('app_cert_fingerprints', parseFps(e.target.value))
+            }}
+          />
         </Field>
       </Section>
-      <Section title="Uploads">
-        <Field label="Maximale Bildgröße (MB)" htmlFor="g-mb" hint="Im Reverse-Proxy (z. B. Nginx Proxy Manager: client_max_body_size) mindestens genauso hoch einstellen.">
-          <Input id="g-mb" type="number" min={1} max={500} value={maxMb} onChange={(e) => setMaxMb(Number(e.target.value))} className="w-32" />
+      <Section title="Uploads" dirty={uploads.dirty} saving={uploads.saving} onSave={() => uploads.save()}>
+        <Field label="Maximale Bildgröße (MB)" hint="Größere Uploads lehnt der Server ab. Im Reverse-Proxy (z. B. Nginx Proxy Manager: client_max_body_size) mindestens genauso hoch einstellen." className="max-w-xs">
+          <input className="field-input" type="number" min={1} max={500} value={uploads.values.max_upload_mb} onChange={(e) => uploads.set('max_upload_mb', Number(e.target.value))} />
         </Field>
       </Section>
-      <Button type="submit" disabled={save.isPending}>Speichern</Button>
-    </form>
+    </>
   )
 }

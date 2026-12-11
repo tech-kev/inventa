@@ -222,3 +222,80 @@ def test_models_endpoint_filters_vision_models(client, monkeypatch):
     models = client.get("/api/admin/ai/models").json()
     assert [m["id"] for m in models] == ["a/vision"]
     assert models[0]["batch"] is True and models[0]["prompt_per_mtok"] == pytest.approx(0.1)
+
+
+# --- web inbox: re-analyse, confirm with edits ------------------------------------
+
+
+def test_reanalyze_single_item_with_hint(ai_client, jpeg):
+    ids = make_items(ai_client, jpeg, 3)
+    pipeline.run_once(force=True)
+    ai_client.calls.clear()
+    # Another item waits for the (manual) trigger; only the re-analysed one is sent.
+    waiting = make_items(ai_client, jpeg, 1)
+    r = ai_client.post(f"/api/items/{ids[0]}/reanalyze", json={"hint": "Name: Akku Bosch 18V; Kategorie: Elektro"})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "ai_pending"
+    assert ids[0] not in {i["id"] for i in ai_client.get("/api/inbox").json()}
+
+    stats = pipeline.run_once()
+    assert stats["suggested"] == 1 and len(ai_client.calls) == 1
+    texts = [p["text"] for p in ai_client.calls[0]["messages"][1]["content"] if p["type"] == "text"]
+    assert any(f"item_id: {ids[0]}" in t and "Korrektur des Nutzers" in t and "Akku Bosch 18V" in t for t in texts)
+    assert not any(f"item_id: {waiting[0]}" in t for t in texts)
+    item = ai_client.get(f"/api/items/{ids[0]}").json()
+    assert item["status"] == "suggested"
+    # The hint is used once; a later analysis starts without it.
+    from inventa.db import SessionLocal
+    from inventa.models import Item
+
+    with SessionLocal() as db:
+        assert db.get(Item, ids[0]).ai_hint == ""
+    history = ai_client.get(f"/api/items/{ids[0]}/history").json()
+    assert any("neu analysieren" in h["summary"] for h in history)
+
+
+def test_reanalyze_respects_pause_and_needs_photo(ai_client, jpeg):
+    ids = make_items(ai_client, jpeg, 1)
+    bare = ai_client.post("/api/items", json={"name": "Ohne Foto"}).json()
+    assert ai_client.post(f"/api/items/{bare['id']}/reanalyze", json={}).status_code == 409
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_enabled": False}})
+    r = ai_client.post(f"/api/items/{ids[0]}/reanalyze", json={})
+    assert r.status_code == 409 and "ausgeschaltet" in r.json()["detail"]
+    assert ai_client.post("/api/items/unknown/reanalyze", json={}).status_code == 404
+
+
+def test_reanalyze_in_batch_mode_goes_through_batch(ai_client, jpeg, monkeypatch):
+    from inventa.services.ai import batch as batch_mod
+
+    ids = make_items(ai_client, jpeg, 1)
+    pipeline.run_once(force=True)
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_batch_enabled": True}})
+    submitted = []
+    monkeypatch.setattr(batch_mod, "submit", lambda entries, *a, **kw: submitted.append([e.item_id for e in entries]) or {"batch": 1})
+    ai_client.post(f"/api/items/{ids[0]}/reanalyze", json={"hint": "Hammer"})
+    assert pipeline.run_once() == {"batch": 1}
+    assert submitted == [[ids[0]]]
+
+
+def test_confirm_with_edits_and_undo(ai_client, jpeg):
+    """The inbox confirms with one PATCH (fields + status) and undoes with another."""
+    ids = make_items(ai_client, jpeg, 1)
+    pipeline.run_once(force=True)
+    before = ai_client.get(f"/api/items/{ids[0]}").json()
+    r = ai_client.patch(f"/api/items/{ids[0]}", json={
+        "name": "Akkuschrauber", "category": "Werkzeug", "quantity": 2, "description": "Grün",
+        "tags": ["Bosch"], "synonyms": ["Bohrschrauber"], "status": "confirmed"})
+    assert r.status_code == 200
+    item = r.json()
+    assert item["status"] == "confirmed" and item["name"] == "Akkuschrauber" and item["quantity"] == 2
+    assert item["tags"] == ["Bosch"] and item["synonyms"] == ["Bohrschrauber"]
+    assert ids[0] not in {i["id"] for i in ai_client.get("/api/inbox").json()}
+    # Undo: previous values and back to the suggestion.
+    ai_client.patch(f"/api/items/{ids[0]}", json={
+        "name": before["name"], "category": before["category"], "quantity": before["quantity"],
+        "description": before["description"], "tags": before["tags"], "synonyms": before["synonyms"],
+        "status": "suggested"})
+    inbox = ai_client.get("/api/inbox").json()
+    assert [i["id"] for i in inbox] == ids and inbox[0]["suggestion"]["name"].startswith("Ding")
+    assert inbox[0]["name"] == "" and inbox[0]["quantity"] == 1

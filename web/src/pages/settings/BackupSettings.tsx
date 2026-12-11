@@ -1,30 +1,23 @@
-import { useEffect, useState } from 'react'
+import { Field } from './Field'
+import { type Settings, useSettingsForm } from './useSettings'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Field, Section } from './Field'
-import { type Settings, useSaveSettings } from './useSettings'
+import { DirtyMark } from '@/components/kit'
 
+/** Backup schedule, shown inside the backups card. */
 export function BackupSettings({ settings }: { settings: Settings }) {
-  const save = useSaveSettings()
-  const [keep, setKeep] = useState(settings.backup_keep)
-  const [hour, setHour] = useState(settings.backup_hour)
-  useEffect(() => {
-    setKeep(settings.backup_keep)
-    setHour(settings.backup_hour)
-  }, [settings])
+  const f = useSettingsForm(settings, ['backup_hour', 'backup_keep'])
   return (
-    <Section title="Backup-Zeitplan">
-      <div className="flex flex-wrap items-end gap-4">
-        <Field label="Aufbewahren (Anzahl)" htmlFor="b-keep">
-          <Input id="b-keep" type="number" min={1} max={365} value={keep} onChange={(e) => setKeep(Number(e.target.value))} className="w-32" />
-        </Field>
-        <Field label="Uhrzeit (Stunde, Serverzeit)" htmlFor="b-hour">
-          <Input id="b-hour" type="number" min={0} max={23} value={hour} onChange={(e) => setHour(Number(e.target.value))} className="w-32" />
-        </Field>
-        <Button onClick={() => save.mutate({ values: { backup_keep: keep, backup_hour: hour } })} disabled={save.isPending}>
-          Speichern
-        </Button>
+    <div className="flex flex-wrap items-end gap-4 border-b border-divider pb-3">
+      <Field label="Uhrzeit (Stunde, Serverzeit)" className="flex-[1_1_180px]">
+        <input className="field-input" type="number" min={0} max={23} value={f.values.backup_hour} onChange={(e) => f.set('backup_hour', Number(e.target.value))} />
+      </Field>
+      <Field label="Aufbewahren (Anzahl)" className="flex-[1_1_180px]">
+        <input className="field-input" type="number" min={1} max={365} value={f.values.backup_keep} onChange={(e) => f.set('backup_keep', Number(e.target.value))} />
+      </Field>
+      <div className="flex items-center gap-3">
+        <Button variant="outline" className="rounded-[12px]" onClick={() => f.save()} disabled={!f.dirty || f.saving}>Zeitplan speichern</Button>
+        <DirtyMark dirty={f.dirty} />
       </div>
-    </Section>
+    </div>
   )
 }

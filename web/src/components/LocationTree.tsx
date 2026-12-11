@@ -1,7 +1,9 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { ChevronRight } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { TypeIcon } from '@/components/LocationBadge'
+import { ChevronDown, ChevronRight, GripVertical } from 'lucide-react'
+import { type ReactNode, useMemo, useState } from 'react'
+import { LocationNumber, TypeTile } from '@/components/LocationBadge'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ancestorIds, buildChildren, totals } from '@/lib/tree'
 import type { Location } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -15,32 +17,7 @@ function loadExpanded(): Set<string> {
   }
 }
 
-export function buildChildren(locations: Location[]): Map<string | null, Location[]> {
-  const ids = new Set(locations.map((l) => l.id))
-  const map = new Map<string | null, Location[]>()
-  for (const l of locations) {
-    const key = l.parent_id && ids.has(l.parent_id) ? l.parent_id : null
-    if (!map.has(key)) map.set(key, [])
-    map.get(key)!.push(l)
-  }
-  for (const list of map.values()) list.sort((a, b) => a.number - b.number)
-  return map
-}
-
-/** Total item count including all sub-locations. */
-function totals(children: Map<string | null, Location[]>): Map<string, number> {
-  const out = new Map<string, number>()
-  const visit = (l: Location): number => {
-    let n = l.item_count ?? 0
-    for (const c of children.get(l.id) ?? []) n += visit(c)
-    out.set(l.id, n)
-    return n
-  }
-  for (const root of children.get(null) ?? []) visit(root)
-  return out
-}
-
-function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, total, dragActive }: {
+function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, total, dragActive, menu }: {
   loc: Location
   depth: number
   hasChildren: boolean
@@ -50,10 +27,11 @@ function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, 
   onSelect: () => void
   total: number
   dragActive: boolean
+  menu?: ReactNode
 }) {
   const drag = useDraggable({ id: `loc:${loc.id}`, data: { kind: 'location', location: loc } })
   const drop = useDroppable({ id: `drop:${loc.id}`, data: { kind: 'location', location: loc } })
-  return (
+  const row = (
     <div
       ref={(node) => {
         drag.setNodeRef(node)
@@ -62,59 +40,83 @@ function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, 
       {...drag.listeners}
       {...drag.attributes}
       role="treeitem"
+      aria-level={depth + 1}
       aria-expanded={hasChildren ? expanded : undefined}
       aria-selected={selected}
+      tabIndex={-1}
       className={cn(
-        'group flex h-10 cursor-pointer items-center gap-1.5 rounded-md pr-2 text-sm select-none',
-        selected ? 'bg-primary/10 font-medium' : 'hover:bg-muted',
-        drop.isOver && dragActive && 'bg-primary/20 ring-2 ring-primary',
+        'flex h-10 items-center gap-1 rounded-[10px] pr-2 select-none',
+        selected ? 'bg-tonal' : 'hover:bg-subtle',
+        drop.isOver && dragActive && 'bg-nav-active ring-2 ring-primary',
         drag.isDragging && 'opacity-40',
       )}
-      style={{ paddingLeft: depth * 16 + 4 }}
-      onClick={onSelect}
+      style={{ paddingLeft: 8 + depth * 20 }}
     >
-      <button
-        type="button"
-        className={cn('rounded p-0.5 hover:bg-foreground/10', !hasChildren && 'invisible')}
-        onClick={(e) => {
-          e.stopPropagation()
-          onToggle()
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-        aria-label={expanded ? 'Zuklappen' : 'Aufklappen'}
-      >
-        <ChevronRight className={cn('size-4 transition-transform', expanded && 'rotate-90')} />
+      {hasChildren ? (
+        <button
+          type="button"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground hover:bg-foreground/10"
+          onClick={onToggle}
+          onPointerDown={(e) => e.stopPropagation()}
+          aria-label={expanded ? `${loc.name || loc.number_label} zuklappen` : `${loc.name || loc.number_label} aufklappen`}
+        >
+          {expanded ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+        </button>
+      ) : (
+        <span className="w-6 shrink-0" />
+      )}
+      <button type="button" onClick={onSelect} className="flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" aria-current={selected ? 'page' : undefined}>
+        <TypeTile typeId={loc.type_id} size={28} />
+        <LocationNumber typeId={loc.type_id} label={loc.number_label} className="text-sm" />
+        <span className={cn('min-w-0 flex-1 truncate text-sm', selected ? 'font-bold' : 'font-medium', !loc.name && 'text-muted-foreground italic')}>
+          {loc.name || 'ohne Namen'}
+        </span>
+        <span className="text-xs text-muted-foreground tabular-nums" title="Gegenstände inkl. Unterorte">{total}</span>
       </button>
-      <TypeIcon typeId={loc.type_id} size="sm" />
-      <span className="text-sm font-extrabold tabular-nums">{loc.number_label}</span>
-      <span className="min-w-0 flex-1 truncate">{loc.name || <em className="text-muted-foreground">ohne Namen</em>}</span>
-      <span className="text-xs text-muted-foreground tabular-nums" title="Gegenstände inkl. Unterorte">
-        {total || ''}
-      </span>
+      <GripVertical className="size-3.5 shrink-0 cursor-grab text-grip" strokeWidth={2.5} aria-hidden />
     </div>
+  )
+  if (!menu) return row
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <ContextMenuContent>{menu}</ContextMenuContent>
+    </ContextMenu>
   )
 }
 
-export function LocationTree({ locations, selectedId, onSelect, dragActive }: {
+export function LocationTree({ locations, selectedId, onSelect, dragActive, filter = '', menuFor }: {
   locations: Location[]
   selectedId: string | null
   onSelect: (id: string) => void
   dragActive: boolean
+  filter?: string
+  menuFor?: (loc: Location) => ReactNode
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded)
   const children = useMemo(() => buildChildren(locations), [locations])
   const counts = useMemo(() => totals(children), [children])
   const rootDrop = useDroppable({ id: 'drop:root', data: { kind: 'root' } })
 
+  // Filter: matches plus their parents, all expanded.
+  const visible = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    if (!q) return null
+    const num = q.replace(/^#0*/, '')
+    const set = new Set<string>()
+    for (const l of locations) {
+      if (`${l.number_label} ${l.name}`.toLowerCase().includes(q) || (num && String(l.number) === num)) {
+        set.add(l.id)
+        for (const a of ancestorIds(locations, l.id)) set.add(a)
+      }
+    }
+    return set
+  }, [filter, locations])
+
   // Make sure the selected location is visible.
   const autoExpanded = useMemo(() => {
     const set = new Set(expanded)
-    const byId = new Map(locations.map((l) => [l.id, l]))
-    let cur = selectedId ? byId.get(selectedId) : undefined
-    while (cur?.parent_id) {
-      set.add(cur.parent_id)
-      cur = byId.get(cur.parent_id)
-    }
+    for (const a of ancestorIds(locations, selectedId)) set.add(a)
     return set
   }, [expanded, selectedId, locations])
 
@@ -128,40 +130,44 @@ export function LocationTree({ locations, selectedId, onSelect, dragActive }: {
     })
   }
 
-  const render = (parent: string | null, depth: number): React.ReactNode =>
-    (children.get(parent) ?? []).map((loc) => {
-      const kids = children.get(loc.id) ?? []
-      const open = autoExpanded.has(loc.id)
-      return (
-        <div key={loc.id} role="group">
-          <Row
-            loc={loc}
-            depth={depth}
-            hasChildren={kids.length > 0}
-            expanded={open}
-            onToggle={() => toggle(loc.id)}
-            selected={selectedId === loc.id}
-            onSelect={() => {
-              if (kids.length && !open) toggle(loc.id)
-              onSelect(loc.id)
-            }}
-            total={counts.get(loc.id) ?? 0}
-            dragActive={dragActive}
-          />
-          {open && render(loc.id, depth + 1)}
-        </div>
-      )
-    })
+  const render = (parent: string | null, depth: number): ReactNode =>
+    (children.get(parent) ?? [])
+      .filter((loc) => !visible || visible.has(loc.id))
+      .map((loc) => {
+        const kids = children.get(loc.id) ?? []
+        const open = visible ? true : autoExpanded.has(loc.id)
+        return (
+          <div key={loc.id} role="group" className="flex flex-col gap-0.5">
+            <Row
+              loc={loc}
+              depth={depth}
+              hasChildren={kids.length > 0}
+              expanded={open}
+              onToggle={() => toggle(loc.id)}
+              selected={selectedId === loc.id}
+              onSelect={() => {
+                if (kids.length && !open) toggle(loc.id)
+                onSelect(loc.id)
+              }}
+              total={counts.get(loc.id) ?? 0}
+              dragActive={dragActive}
+              menu={menuFor?.(loc)}
+            />
+            {open && kids.length > 0 && render(loc.id, depth + 1)}
+          </div>
+        )
+      })
 
   return (
-    <div role="tree" aria-label="Orte" className="space-y-0.5">
+    <div role="tree" aria-label="Ortsbaum" className="flex flex-col gap-0.5">
       {render(null, 0)}
+      {visible && visible.size === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">Kein Ort passt zum Filter.</p>}
       <div
         ref={rootDrop.setNodeRef}
         className={cn(
-          'mt-2 rounded-md border border-dashed p-2 text-center text-xs text-muted-foreground transition',
-          dragActive ? 'opacity-100' : 'opacity-0',
-          rootDrop.isOver && 'border-primary bg-primary/10',
+          'mx-1 mt-1 rounded-[10px] border border-dashed border-grip p-2 text-center text-xs text-muted-foreground transition',
+          dragActive ? 'block' : 'hidden',
+          rootDrop.isOver && 'border-primary bg-nav-active',
         )}
       >
         Hierher ziehen: oberste Ebene

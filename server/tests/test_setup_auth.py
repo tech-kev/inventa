@@ -75,6 +75,25 @@ def test_password_reset_revokes_devices(client, member, app):
     assert member.get("/api/auth/me").status_code == 401
 
 
+def test_me_reports_upload_limit(client, member):
+    assert client.get("/api/auth/me").json()["max_upload_mb"] == 25
+    client.patch("/api/admin/settings", json={"values": {"max_upload_mb": 40}})
+    assert member.get("/api/auth/me").json()["max_upload_mb"] == 40
+
+
+def test_users_list_last_active(client, member, app):
+    users = {u["username"]: u for u in client.get("/api/admin/users").json()}
+    assert users["admin"]["last_active"] is not None  # web login session
+    assert users["maria"]["last_active"] is not None
+    r = client.post("/api/auth/device", json={"username": "maria", "password": "maria-pass-1", "device_name": "Pixel"})
+    token = r.json()["token"]
+    app_client = TestClient(app)
+    app_client.get("/api/locations", headers={"Authorization": f"Bearer {token}"})
+    before = users["maria"]["last_active"]
+    after = {u["username"]: u for u in client.get("/api/admin/users").json()}["maria"]["last_active"]
+    assert after >= before and after.endswith("Z")
+
+
 def test_last_admin_cannot_be_demoted(client):
     me = client.get("/api/auth/me").json()["user"]
     r = client.patch(f"/api/admin/users/{me['id']}", json={"role": "member"})

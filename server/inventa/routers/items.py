@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -19,6 +21,7 @@ from ..serializers import (
     ts,
 )
 from ..services import inventory as inv
+from ..services import locations as loc_svc
 from ..services import search as search_svc
 
 router = APIRouter(prefix="/api", tags=["items"])
@@ -168,16 +171,38 @@ def item_history(item_id: str, _: auth.Principal = Depends(auth.current), db: Se
 
 
 @router.get("/search")
-def search(q: str = "", limit: int = Query(default=50, le=200), _: auth.Principal = Depends(auth.current),
-           db: Session = Depends(get_db)):
-    ids = search_svc.search_items(db, q, limit=limit)
+def search(
+    q: str = "",
+    limit: int = Query(default=50, le=200),
+    category: list[str] = Query(default=[]),
+    area: list[str] = Query(default=[]),
+    status: Literal["confirmed", "open"] | None = None,
+    since_days: int | None = Query(default=None, ge=1, le=3650),
+    location_id: str | None = None,
+    _: auth.Principal = Depends(auth.current),
+    db: Session = Depends(get_db),
+):
+    """Full-text search with optional filters. Filters alone list the newest matching items."""
+    f = search_svc.ItemFilter(categories=[c for c in category if c], area_ids=[a for a in area if a],
+                              status=status, since_days=since_days, location_id=location_id)
+    ids = search_svc.filtered_items(db, q, f, limit=limit)
     items = {i.id: i for i in db.scalars(select(Item).where(Item.id.in_(ids)))}
     ordered = [items[i] for i in ids if i in items]
     locs = search_svc.search_locations(db, q, limit=10)
+    scope = set(f.area_ids) | ({f.location_id} if f.location_id else set())
+    if scope:
+        allowed = loc_svc.descendant_ids(db, scope)
+        locs = [loc for loc in locs if loc.id in allowed]
     return {
         "items": _with_path(db, ordered),
         "locations": [{**location_out(loc), "path": path_out(db, loc)} for loc in locs],
     }
+
+
+@router.get("/categories")
+def categories(_: auth.Principal = Depends(auth.current), db: Session = Depends(get_db)):
+    """Categories in use, most frequent first."""
+    return search_svc.categories(db)
 
 
 @router.get("/recent")
