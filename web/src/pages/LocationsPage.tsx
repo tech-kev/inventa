@@ -26,11 +26,14 @@ import {
   Trash2,
   Upload,
   X,
+  ArchiveRestore,
+  ArrowUpFromLine,
 } from 'lucide-react'
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Card, Chip } from '@/components/kit'
+import { CheckoutDialog, useCheckin } from '@/components/CheckoutDialogs'
 import { ItemTile } from '@/components/ItemTile'
 import { LocationNumber, TypeTile } from '@/components/LocationBadge'
 import { LocationFormDialog } from '@/components/LocationFormDialog'
@@ -281,6 +284,8 @@ function LocationContent({ id, actions, onOpenItem, onMoveItem }: {
   const fileRef = useRef<HTMLInputElement>(null)
   const locPhotoRef = useRef<HTMLInputElement>(null)
   const [dropActive, setDropActive] = useState(false)
+  const [checkingOut, setCheckingOut] = useState<Item | null>(null)
+  const checkin = useCheckin()
   const upload = useBulkUpload(id)
   const { data: loc, isLoading, error } = useQuery({
     queryKey: ['location', id],
@@ -429,6 +434,9 @@ function LocationContent({ id, actions, onOpenItem, onMoveItem }: {
                 <>
                   <ContextMenuItem onSelect={() => onOpenItem(it)}><ExternalLink /> Öffnen</ContextMenuItem>
                   <ContextMenuItem onSelect={() => onMoveItem(it)}><FolderInput /> Verschieben nach …</ContextMenuItem>
+                  {it.checked_out_at
+                    ? <ContextMenuItem onSelect={() => checkin.mutate({ item: it })}><ArchiveRestore /> Wieder einlagern</ContextMenuItem>
+                    : <ContextMenuItem onSelect={() => setCheckingOut(it)}><ArrowUpFromLine /> Entnehmen …</ContextMenuItem>}
                 </>
               }
             />
@@ -447,6 +455,7 @@ function LocationContent({ id, actions, onOpenItem, onMoveItem }: {
           </button>
         </div>
       </section>
+      <CheckoutDialog item={checkingOut} onClose={() => setCheckingOut(null)} />
     </div>
   )
 }

@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CloudCheck, Inbox, LogOut, MapPin, Package, Search, Settings, Tag } from 'lucide-react'
+import { CloudCheck, Inbox, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { CommandSearch } from '@/components/CommandSearch'
 import { ItemPanel } from '@/components/ItemPanel'
 import { Kbd } from '@/components/kit'
-import { useInboxCount, useMe } from '@/hooks/queries'
+import { type Counts, useCounts, useMe } from '@/hooks/queries'
 import { api } from '@/lib/api'
 import { plural, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -15,10 +15,12 @@ interface Device {
   revoked_at: string | null
 }
 
-const NAV = [
+const NAV: { to: string; icon: typeof Search; label: string; admin?: boolean; count?: keyof Counts }[] = [
   { to: '/', icon: Search, label: 'Suche' },
-  { to: '/inbox', icon: Inbox, label: 'Inbox' },
+  { to: '/inbox', icon: Inbox, label: 'Inbox', count: 'inbox' },
   { to: '/orte', icon: MapPin, label: 'Orte' },
+  { to: '/ohne-ort', icon: MapPinOff, label: 'Ohne Ort', count: 'unplaced' },
+  { to: '/entnommen', icon: PackageOpen, label: 'Entnommen', count: 'checked_out' },
   { to: '/etiketten', icon: Tag, label: 'Etiketten' },
   { to: '/einstellungen', icon: Settings, label: 'Einstellungen', admin: true },
 ]
@@ -68,7 +70,7 @@ export function AppShell() {
   const { data: me } = useMe()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const { data: inbox } = useInboxCount()
+  const { data: counts } = useCounts()
   const isAdmin = me?.user.role === 'admin'
   const nav = NAV.filter((n) => !n.admin || isAdmin)
   const name = me?.user.display_name ?? ''
@@ -96,7 +98,7 @@ export function AppShell() {
           <Kbd>Strg K</Kbd>
         </button>
         <nav aria-label="Hauptnavigation" className="flex flex-col gap-1">
-          {nav.map(({ to, icon: Icon, label }) => (
+          {nav.map(({ to, icon: Icon, label, count }) => (
             <NavLink
               key={to}
               to={to}
@@ -110,9 +112,12 @@ export function AppShell() {
             >
               <Icon className="size-5" aria-hidden />
               <span className="flex-1">{label}</span>
-              {to === '/inbox' && !!inbox?.count && (
-                <span className="flex h-[22px] min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground" aria-label={`${inbox.count} offen`}>
-                  {inbox.count}
+              {count && !!counts?.[count] && (
+                <span
+                  className={cn('flex h-[22px] min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold',
+                    count === 'inbox' ? 'bg-primary text-primary-foreground' : 'bg-muted text-label')}
+                  aria-label={`${counts[count]} Einträge`}>
+                  {counts[count]}
                 </span>
               )}
             </NavLink>
@@ -139,7 +144,7 @@ export function AppShell() {
       {/* Compact navigation below md; the web UI is made for the PC first. */}
       <nav aria-label="Hauptnavigation" className="sticky top-0 z-30 flex items-center gap-1 border-b border-border bg-sidebar px-2 py-1.5 md:hidden">
         <Logo size={32} />
-        {nav.map(({ to, icon: Icon, label }) => (
+        {nav.map(({ to, icon: Icon, label, count }) => (
           <NavLink
             key={to}
             to={to}
@@ -150,9 +155,10 @@ export function AppShell() {
             }
           >
             <Icon className="size-5" aria-hidden />
-            {to === '/inbox' && !!inbox?.count && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                {inbox.count}
+            {count && !!counts?.[count] && (
+              <span className={cn('absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold',
+                count === 'inbox' ? 'bg-primary text-primary-foreground' : 'bg-inverse text-inverse-foreground')}>
+                {counts[count]}
               </span>
             )}
           </NavLink>

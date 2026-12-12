@@ -46,8 +46,27 @@ export function useInboxCount() {
   })
 }
 
+export interface Counts {
+  inbox: number
+  unplaced: number
+  checked_out: number
+}
+
+/** Navigation badges: open suggestions, items without location, taken-out items. */
+export function useCounts() {
+  return useQuery({
+    queryKey: ['counts'],
+    queryFn: () => api.get<Counts>('/api/counts'),
+    refetchInterval: 30_000,
+    retry: false,
+  })
+}
+
 export interface InboxStats {
   pending: number
+  /** Unnamed items outside the queue (AI was off or gave up); "Jetzt analysieren" takes them along. */
+  stalled: number
+  analyzable: number
   estimated_cost_usd: number | null
   trigger: 'auto' | 'manual'
   paused: boolean

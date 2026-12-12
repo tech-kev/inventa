@@ -45,8 +45,11 @@ export function ItemTile({ item, onOpen, menu, draggable }: {
       )}
     >
       <span className="relative block aspect-square">
-        <PhotoTile photoId={item.photos[0]?.id} alt="" category={category} className="size-full" iconClassName="size-12" />
+        <PhotoTile photoId={item.photos[0]?.id} alt="" category={category} className={cn('size-full', item.checked_out_at && 'opacity-50 grayscale')} iconClassName="size-12" />
         {suggested && <AiBadge />}
+        {item.checked_out_at && (
+          <span className="absolute top-2 left-2 rounded-full bg-warn-soft px-2 text-xs leading-[22px] font-bold text-warn">Entnommen</span>
+        )}
         {item.quantity > 1 && (
           <span className="absolute bottom-2 left-2 rounded-[10px] bg-[rgba(18,24,28,.8)] px-2 text-xs leading-[22px] font-bold text-white">{item.quantity}×</span>
         )}

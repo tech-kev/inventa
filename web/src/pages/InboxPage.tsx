@@ -220,18 +220,17 @@ export function InboxPage() {
           <PauseCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {stats.pause_reason}
         </div>
       )}
-      {stats && stats.trigger === 'manual' && stats.pending > 0 && !stats.paused && (
+      {stats && stats.analyzable > 0 && !stats.paused && (
         <Card className="flex flex-wrap items-center gap-3 px-5 py-4">
           <span className="min-w-0 flex-[1_1_260px] text-sm">
-            {plural(stats.pending, 'Gegenstand wartet', 'Gegenstände warten')} auf die Analyse. Sie startet nur auf Knopfdruck.
+            {plural(stats.analyzable, 'Gegenstand wartet', 'Gegenstände warten')} auf die Analyse.{' '}
+            {stats.trigger === 'manual' ? 'Sie startet nur auf Knopfdruck.' : 'Sie startet automatisch, du kannst sie aber auch gleich anstoßen.'}
+            {stats.stalled > 0 && ` ${plural(stats.stalled, 'Gegenstand', 'Gegenstände')} ohne Namen ${stats.stalled === 1 ? 'wird' : 'werden'} dabei erneut versucht.`}
           </span>
           <Button onClick={() => analyze.mutate()} disabled={analyze.isPending} className="rounded-full">
-            <Sparkles /> Jetzt analysieren ({stats.pending}{stats.estimated_cost_usd != null && `, ca. ${usd(stats.estimated_cost_usd, 4)}`})
+            <Sparkles /> Jetzt analysieren ({stats.analyzable}{stats.estimated_cost_usd != null && `, ca. ${usd(stats.estimated_cost_usd, 4)}`})
           </Button>
         </Card>
-      )}
-      {stats && stats.trigger === 'auto' && stats.pending > 0 && !stats.paused && (
-        <p className="text-sm text-muted-foreground">{plural(stats.pending, 'Gegenstand wartet', 'Gegenstände warten')} auf die automatische Analyse.</p>
       )}
       {!!stats?.batch_active_items && (
         <p className="text-sm text-muted-foreground">{plural(stats.batch_active_items, 'Gegenstand wird', 'Gegenstände werden')} gerade im Batch-Modus analysiert. Ergebnisse kommen verzögert.</p>

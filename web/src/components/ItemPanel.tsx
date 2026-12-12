@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, FolderInput, ImagePlus, Pencil, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { ArchiveRestore, ArrowUpFromLine, ChevronLeft, ChevronRight, FolderInput, ImagePlus, PackageOpen, Pencil, ScanSearch, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { CheckinDialog, CheckoutDialog } from '@/components/CheckoutDialogs'
 import { Chip, Field } from '@/components/kit'
 import { TypeTile } from '@/components/LocationBadge'
 import { MoveDialog, type MoveTarget } from '@/components/MoveDialog'
@@ -21,6 +22,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useCategories, useTypeColor } from '@/hooks/queries'
 import { useItemPanel, useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage } from '@/lib/api'
@@ -37,6 +39,8 @@ const HISTORY_DOT: Record<string, string> = {
   ai_suggested: 'bg-primary',
   moved: 'bg-primary',
   deleted: 'bg-danger',
+  checked_out: 'bg-warn',
+  checked_in: 'bg-conf-high',
 }
 const HISTORY_TEXT: Record<string, string> = {
   created: 'Angelegt',
@@ -46,6 +50,8 @@ const HISTORY_TEXT: Record<string, string> = {
   photo_added: 'Foto hinzugefügt',
   ai_suggested: 'KI-Vorschlag erhalten',
   deleted: 'Gelöscht',
+  checked_out: 'Entnommen',
+  checked_in: 'Eingelagert',
 }
 
 /** Right side panel (520 px) with the item details; opened via ?item=<id> from anywhere. */
@@ -77,6 +83,9 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
   const [form, setForm] = useState<Form | null>(null)
   const [photoIdx, setPhotoIdx] = useState(0)
   const [moving, setMoving] = useState<MoveTarget | null>(null)
+  const [checkingOut, setCheckingOut] = useState(false)
+  const [checkingIn, setCheckingIn] = useState(false)
+  const [reanalyzing, setReanalyzing] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const leafColor = useTypeColor(item?.path?.at(-1)?.type_id)
 
@@ -226,6 +235,21 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
             {item.status === 'ai_pending' && <Chip tone="warn" className="self-start">Wird von der KI analysiert</Chip>}
           </div>
 
+          {item.checked_out_at && (
+            <div className="flex flex-wrap items-center gap-3 rounded-[16px] bg-warn-soft px-4 py-3 text-warn">
+              <PackageOpen className="size-5 shrink-0" aria-hidden />
+              <span className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5">
+                <span className="text-sm font-bold">Entnommen{item.checkout_reason ? `: ${item.checkout_reason}` : ''}</span>
+                <span className="text-xs">
+                  {relativeDay(item.checked_out_at)}{item.checked_out_by_name ? ` von ${item.checked_out_by_name}` : ''}
+                </span>
+              </span>
+              <Button size="sm" className="rounded-full" onClick={() => setCheckingIn(true)}>
+                <ArchiveRestore /> Wieder einlagern
+              </Button>
+            </div>
+          )}
+
           <button type="button" onClick={() => item.location_id && navigate(`/orte/${item.location_id}`)} disabled={!item.location_id}
             className="flex cursor-pointer items-center gap-3 rounded-[16px] bg-subtle p-3 text-left hover:bg-muted disabled:cursor-default">
             {leaf ? <TypeTile typeId={leaf.type_id} size={40} /> : <span className="size-10 rounded-[12px] bg-muted" />}
@@ -279,6 +303,17 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
                   <FolderInput /> Verschieben
                 </Button>
               </div>
+              <div className="flex gap-2">
+                {!item.checked_out_at && (
+                  <Button variant="outline" className="h-11 flex-1 rounded-[12px]" onClick={() => setCheckingOut(true)}>
+                    <ArrowUpFromLine /> Entnehmen
+                  </Button>
+                )}
+                <Button variant="outline" className="h-11 flex-1 rounded-[12px]" disabled={!photos.length || item.status === 'ai_pending'}
+                  title={!photos.length ? 'Dafür braucht der Gegenstand ein Foto' : undefined} onClick={() => setReanalyzing(true)}>
+                  <ScanSearch /> Neu identifizieren
+                </Button>
+              </div>
             </>
           )}
 
@@ -302,7 +337,46 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
         </>
       )}
       <MoveDialog target={moving} onClose={() => setMoving(null)} />
+      <CheckoutDialog item={checkingOut ? item ?? null : null} onClose={() => setCheckingOut(false)} />
+      <CheckinDialog item={checkingIn ? item ?? null : null} onClose={() => setCheckingIn(false)} />
+      <ReanalyzeDialog item={reanalyzing ? item ?? null : null} onClose={() => setReanalyzing(false)} />
     </>
+  )
+}
+
+/** "Neu identifizieren": send the item to the AI again, optionally with a hint. */
+function ReanalyzeDialog({ item, onClose }: { item: Item | null; onClose: () => void }) {
+  const [hint, setHint] = useState('')
+  const refresh = useRefreshInventory()
+  const run = useMutation({
+    mutationFn: () => api.post(`/api/items/${item!.id}/reanalyze`, { hint: hint.trim() }),
+    onSuccess: () => {
+      refresh()
+      toast('Wird neu identifiziert. Der Vorschlag erscheint in der Inbox.')
+      setHint('')
+      onClose()
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  return (
+    <Dialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form className="contents" onSubmit={(e) => { e.preventDefault(); run.mutate() }}>
+          <DialogHeader>
+            <DialogTitle>Neu identifizieren</DialogTitle>
+            <DialogDescription>Die KI analysiert das Hauptfoto erneut. Ihr Vorschlag landet in der Inbox, deine Angaben bleiben bis zur Bestätigung erhalten.</DialogDescription>
+          </DialogHeader>
+          <Field label="Hinweis für die KI (optional)">
+            <textarea className="field-input" rows={3} maxLength={2000} value={hint} autoFocus
+              placeholder="z. B. Das ist ein Ladegerät für Bosch-Akkus" onChange={(e) => setHint(e.target.value)} />
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Abbrechen</Button>
+            <Button type="submit" disabled={run.isPending}><ScanSearch /> Analysieren</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

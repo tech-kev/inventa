@@ -253,7 +253,7 @@ function ResultRow({ item }: { item: Item }) {
   const panel = useItemPanel()
   const leaf = item.path?.at(-1)
   const color = useTypeColor(leaf?.type_id)
-  const [label, tone] = STATUS_CHIP[item.status] ?? ['Bestätigt', 'success']
+  const [label, tone] = item.checked_out_at ? ['Entnommen', 'warn'] as [string, ChipTone] : STATUS_CHIP[item.status] ?? ['Bestätigt', 'success']
   const title = itemTitle(item)
   return (
     <button
@@ -268,7 +268,7 @@ function ResultRow({ item }: { item: Item }) {
       </span>
       <span className="flex min-w-0 flex-[0_1_280px] items-center gap-1.5 text-xs font-semibold" style={{ color: leaf ? typeInk(color) : undefined }}>
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: leaf ? typeInk(color) : 'var(--grip)' }} aria-hidden />
-        <span className="truncate">{pathLabel(item.path)}</span>
+        <span className="truncate">{item.checked_out_at ? `Entnommen${item.checkout_reason ? ` (${item.checkout_reason})` : ''} · aus ${pathLabel(item.path)}` : pathLabel(item.path)}</span>
       </span>
       <span className="flex-[0_0_72px] text-right text-sm text-muted-foreground">{item.quantity} Stück</span>
       <span className="flex flex-[0_0_120px] justify-end">

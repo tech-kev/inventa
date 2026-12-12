@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useMe } from '@/hooks/queries'
 import { api, ApiError } from '@/lib/api'
 import { InboxPage } from '@/pages/InboxPage'
+import { ItemListPage } from '@/pages/ItemListPage'
 import { LabelsPage } from '@/pages/LabelsPage'
 import { LocationsPage } from '@/pages/LocationsPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -76,6 +77,8 @@ export default function App() {
                 <Route path="orte" element={<LocationsPage />} />
                 <Route path="orte/:id" element={<LocationsPage />} />
                 <Route path="inbox" element={<InboxPage />} />
+                <Route path="ohne-ort" element={<ItemListPage key="unplaced" mode="unplaced" />} />
+                <Route path="entnommen" element={<ItemListPage key="checked_out" mode="checked_out" />} />
                 <Route path="etiketten" element={<LabelsPage />} />
                 <Route path="einstellungen" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
                 <Route path="*" element={<Navigate to="/" replace />} />

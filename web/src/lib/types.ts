@@ -83,6 +83,11 @@ export interface Item {
   photos: Photo[]
   path?: PathEntry[]
   suggestion?: Suggestion | null
+  /** Taken out ("Entnommen"); location_id stays the place it goes back to. */
+  checked_out_at: string | null
+  checked_out_by: string | null
+  checked_out_by_name?: string | null
+  checkout_reason: string
   created_at: string
   updated_at: string
 }
