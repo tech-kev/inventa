@@ -103,6 +103,32 @@ def queue(db: Session) -> list[QueueEntry]:
     return out
 
 
+def _stalled_statement():
+    """Items without a name that are not in the queue: AI was off at upload time, or it gave up."""
+    has_photo = (
+        select(Photo.id).where(Photo.item_id == Item.id, Photo.deleted_at.is_(None), Photo.uploaded_at.is_not(None),
+                               Photo.ai_path.is_not(None)).exists()
+    )
+    return select(Item).where(Item.status == "new", Item.name == "", Item.deleted_at.is_(None), has_photo)
+
+
+def stalled_count(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(_stalled_statement().subquery())) or 0
+
+
+def requeue_stalled(db: Session) -> int:
+    """Manual "analyse all open": unnamed items get back into the queue with fresh attempts."""
+    items = db.scalars(_stalled_statement()).all()
+    for item in items:
+        item.status = "ai_pending"
+        item.ai_attempts = 0
+    max_attempts = int(st.get(db, "ai_max_attempts"))
+    for item in db.scalars(select(Item).where(Item.status == "ai_pending", Item.deleted_at.is_(None),
+                                              Item.ai_attempts >= max_attempts)):
+        item.ai_attempts = 0
+    return len(items)
+
+
 def due(db: Session, entries: list[QueueEntry], now: datetime | None = None) -> bool:
     """Automatic trigger: N items reached, or no new item for X minutes."""
     if not entries:

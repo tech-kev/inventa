@@ -10,7 +10,7 @@ def test_tag_redirect_requires_login(client, app):
     loc = client.post("/api/locations", json={"name": "Keller"}).json()
     anon = TestClient(app, follow_redirects=False)
     r = anon.get(f"/t/{loc['tag_token']}")
-    assert r.status_code == 303 and r.headers["location"] == f"/login?next=/t/{loc['tag_token']}"
+    assert r.status_code == 303 and r.headers["location"] == f"/login?next=%2Ft%2F{loc['tag_token']}"
     r = client.get(f"/t/{loc['tag_token']}", follow_redirects=False)
     assert r.headers["location"] == f"/orte/{loc['id']}"
     r = client.get("/t/doesnotexist", follow_redirects=False)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -33,7 +34,9 @@ def open_tag(token: str, request: Request, db: Session = Depends(get_db)):
     """Browser entry point for scanned tags. Reveals nothing without login."""
     principal = auth.resolve(request, db)
     if principal is None:
-        return RedirectResponse(f"/login?next=/t/{token}", status_code=303)
+        # Encoded on purpose: proxies with exploit filters (e.g. Nginx Proxy Manager
+        # "Block Common Exploits") reject query strings like "next=/t/…" with 403.
+        return RedirectResponse(f"/login?next={quote(f'/t/{token}', safe='')}", status_code=303)
     loc = None
     if security.is_base62(token) and len(token) <= 32:
         loc = db.scalar(select(Location).where(Location.tag_token == token, Location.deleted_at.is_(None)))

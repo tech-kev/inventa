@@ -299,3 +299,20 @@ def test_confirm_with_edits_and_undo(ai_client, jpeg):
     inbox = ai_client.get("/api/inbox").json()
     assert [i["id"] for i in inbox] == ids and inbox[0]["suggestion"]["name"].startswith("Ding")
     assert inbox[0]["name"] == "" and inbox[0]["quantity"] == 1
+
+
+def test_analyze_now_takes_stalled_unnamed_items_along(ai_client, jpeg):
+    ai_client.patch("/api/admin/settings", json={"values": {"ai_max_attempts": 1, "ai_images_per_request": 8}})
+    ids = make_items(ai_client, jpeg, 3)
+    named = ids[2]
+    ai_client.patch(f"/api/items/{named}", json={"name": "Hammer"})
+    ai_client.fake.behaviour = "error"
+    pipeline.run_once(force=True)  # one attempt allowed -> all give up
+    assert {ai_client.get(f"/api/items/{i}").json()["status"] for i in ids} == {"new"}
+    stats = ai_client.get("/api/inbox/stats").json()
+    assert stats["pending"] == 0 and stats["stalled"] == 2 and stats["analyzable"] == 2
+    ai_client.fake.behaviour = "ok"
+    r = ai_client.post("/api/inbox/analyze").json()
+    assert r["queued"] == 2
+    assert pipeline.run_once()["suggested"] == 2
+    assert ai_client.get(f"/api/items/{named}").json()["status"] == "new"  # named by hand, left alone

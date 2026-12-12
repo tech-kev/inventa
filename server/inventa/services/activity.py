@@ -16,6 +16,8 @@ ACTIONS = {
     "photo_added": "Foto hinzugefügt",
     "tag_written": "Tag beschrieben",
     "ai_suggested": "KI-Vorschlag",
+    "checked_out": "entnommen",
+    "checked_in": "eingelagert",
 }
 
 

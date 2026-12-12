@@ -57,10 +57,14 @@ def inbox(_: auth.Principal = Depends(auth.current), db: Session = Depends(get_d
 @router.get("/inbox/stats")
 def inbox_stats(_: auth.Principal = Depends(auth.current), db: Session = Depends(get_db)):
     pending = len(pipeline.queue(db))
+    stalled = pipeline.stalled_count(db)
     s = pipeline.state(db)
     return {
         "pending": pending,
-        "estimated_cost_usd": pipeline.estimate_cost(db, pending),
+        # Unnamed items outside the queue; "Jetzt analysieren" takes them along.
+        "stalled": stalled,
+        "analyzable": pending + stalled,
+        "estimated_cost_usd": pipeline.estimate_cost(db, pending + stalled),
         "trigger": st.get(db, "ai_trigger"),
         "paused": s.paused,
         "pause_reason": s.reason,
@@ -75,9 +79,12 @@ def inbox_stats(_: auth.Principal = Depends(auth.current), db: Session = Depends
 
 @router.post("/inbox/analyze")
 def analyze_now(_: auth.Principal = Depends(auth.current), db: Session = Depends(get_db)):
+    """Analyse everything open right away, regardless of the automatic trigger."""
     s = pipeline.state(db)
     if s.paused:
         raise HTTPException(409, s.reason)
+    pipeline.requeue_stalled(db)
+    db.commit()
     n = len(pipeline.queue(db))
     if n == 0:
         return {"queued": 0, "message": "Keine Gegenstände warten auf die Analyse."}

@@ -68,8 +68,11 @@ def _with_path(db: Session, items: list[Item]) -> list[dict]:
     for d in out:
         s = sugg.get(d["id"])
         d["suggestion"] = suggestion_out(s) if s else None
+    out_by = {i.checked_out_by for i in items if i.checked_out_by}
+    names = {u.id: u.display_name for u in db.scalars(select(User).where(User.id.in_(out_by)))} if out_by else {}
     cache: dict[str, list] = {}
     for d in out:
+        d["checked_out_by_name"] = names.get(d["checked_out_by"]) if d["checked_out_by"] else None
         lid = d["location_id"]
         if lid and lid not in cache:
             cache[lid] = path_out(db, db.get(Location, lid))
@@ -81,18 +84,44 @@ def _with_path(db: Session, items: list[Item]) -> list[dict]:
 def list_items(
     location_id: str | None = None,
     status: str | None = None,
+    unplaced: bool = False,
+    checked_out: bool | None = None,
     limit: int = Query(default=60, le=500),
     offset: int = 0,
     _: auth.Principal = Depends(auth.current),
     db: Session = Depends(get_db),
 ):
+    """`unplaced` = items without a location that are not taken out; `checked_out` filters taken-out items."""
     stmt = select(Item).where(Item.deleted_at.is_(None))
+    order = Item.created_at.desc()
     if location_id:
         stmt = stmt.where(Item.location_id == location_id)
     if status:
         stmt = stmt.where(Item.status.in_(status.split(",")))
-    items = db.scalars(stmt.order_by(Item.created_at.desc()).limit(limit).offset(offset)).all()
+    if unplaced:
+        stmt = stmt.where(Item.location_id.is_(None), Item.checked_out_at.is_(None))
+    if checked_out is True:
+        stmt = stmt.where(Item.checked_out_at.is_not(None))
+        order = Item.checked_out_at.desc()
+    elif checked_out is False:
+        stmt = stmt.where(Item.checked_out_at.is_(None))
+    items = db.scalars(stmt.order_by(order).limit(limit).offset(offset)).all()
     return _with_path(db, list(items))
+
+
+@router.get("/counts")
+def counts(_: auth.Principal = Depends(auth.current), db: Session = Depends(get_db)):
+    """Badges for the navigation: inbox, items without location, taken-out items."""
+    from sqlalchemy import func
+
+    def n(*where) -> int:
+        return db.scalar(select(func.count()).select_from(Item).where(Item.deleted_at.is_(None), *where)) or 0
+
+    return {
+        "inbox": n(Item.status == "suggested"),
+        "unplaced": n(Item.location_id.is_(None), Item.checked_out_at.is_(None)),
+        "checked_out": n(Item.checked_out_at.is_not(None)),
+    }
 
 
 @router.get("/items/{item_id}")
@@ -131,6 +160,33 @@ def delete_item(item_id: str, p: auth.Principal = Depends(auth.current), db: Ses
     inv.delete_item(db, p.user.id, item)
     db.commit()
     return {"ok": True}
+
+
+class CheckoutIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+class CheckinIn(BaseModel):
+    # Omitted: back to the old location. Given (also null = without location): put it there.
+    location_id: str | None = None
+
+
+@router.post("/items/{item_id}/checkout")
+def checkout(item_id: str, body: CheckoutIn, p: auth.Principal = Depends(auth.current),
+             db: Session = Depends(get_db)):
+    item = inv.get_item(db, item_id)
+    inv.checkout_item(db, p.user.id, item, body.reason)
+    db.commit()
+    return _with_path(db, [item])[0]
+
+
+@router.post("/items/{item_id}/checkin")
+def checkin(item_id: str, body: CheckinIn, p: auth.Principal = Depends(auth.current),
+            db: Session = Depends(get_db)):
+    item = inv.get_item(db, item_id)
+    inv.checkin_item(db, p.user.id, item, body.location_id, move="location_id" in body.model_fields_set)
+    db.commit()
+    return _with_path(db, [item])[0]
 
 
 @router.post("/move")

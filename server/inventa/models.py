@@ -156,6 +156,10 @@ class Item(SyncMixin, Base):
     ai_attempts: Mapped[int] = mapped_column(default=0)
     # Correction from the web UI for the next analysis ("Neu analysieren"); not synced.
     ai_hint: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Taken out of its location ("Entnehmen"). location_id stays, so the item can go back.
+    checked_out_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
+    checked_out_by: Mapped[str | None] = mapped_column(String(36))
+    checkout_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     tags: Mapped[list[Tag]] = relationship(secondary="item_tags", lazy="selectin", order_by="Tag.name")
 

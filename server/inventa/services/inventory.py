@@ -223,6 +223,44 @@ def move_item(db: Session, user_id: str, item: Item, location_id: str | None) ->
     )
 
 
+def checkout_item(db: Session, user_id: str, item: Item, reason: str = "", at=None) -> None:
+    """Take an item out of its location. The location stays as the place it goes back to."""
+    reason = " ".join((reason or "").split())[:300]
+    if item.checked_out_at is not None:
+        if reason != item.checkout_reason:
+            item.checkout_reason = reason
+            item.updated_by = user_id
+        return
+    item.checked_out_at = at or utcnow()
+    item.checked_out_by = user_id
+    item.checkout_reason = reason
+    item.updated_by = user_id
+    loc = db.get(Location, item.location_id) if item.location_id else None
+    activity.log(db, user_id, "checked_out", "item", item.id,
+                 f"{item.name or 'Gegenstand'}{f': {reason}' if reason else ''}",
+                 {"reason": reason or None, "location": loc_svc.label(loc) if loc else None})
+
+
+def checkin_item(db: Session, user_id: str, item: Item, location_id: str | None = None,
+                 move: bool = False) -> None:
+    """Put an item back: into its old location, or into `location_id` when `move` is set."""
+    if item.checked_out_at is None:
+        if move and location_id != item.location_id:
+            move_item(db, user_id, item, location_id)
+        return
+    target = get_location(db, location_id) if move and location_id else None
+    if move:
+        item.location_id = target.id if target else None
+    item.checked_out_at = None
+    item.checked_out_by = None
+    item.checkout_reason = ""
+    item.updated_by = user_id
+    loc = target if move else (db.get(Location, item.location_id) if item.location_id else None)
+    activity.log(db, user_id, "checked_in", "item", item.id,
+                 f"{item.name or 'Gegenstand'} → {loc_svc.label(loc) if loc else 'ohne Ort'}",
+                 {"to": item.location_id})
+
+
 def delete_item(db: Session, user_id: str, item: Item) -> None:
     now = utcnow()
     item.deleted_at = now

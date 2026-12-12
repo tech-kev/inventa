@@ -83,6 +83,9 @@ def item_out(item: Item, photos: list[Photo] | None = None) -> dict:
         "status": item.status,
         "tags": sorted((t.name for t in item.tags), key=str.lower),
         "synonyms": list(item.synonyms or []),
+        "checked_out_at": ts(item.checked_out_at),
+        "checked_out_by": item.checked_out_by,
+        "checkout_reason": item.checkout_reason or "",
         **_meta(item),
     }
     if photos is not None:

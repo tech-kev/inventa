@@ -52,7 +52,8 @@ PUSHABLE = {"location_type", "location", "item", "photo"}
 FIELDS = {
     "location_type": ("name", "icon", "color", "position"),
     "location": ("name", "type_id", "parent_id", "note", "photo_id", "nfc_uid"),
-    "item": ("location_id", "name", "description", "category", "quantity", "user_note", "status", "tags", "synonyms"),
+    "item": ("location_id", "name", "description", "category", "quantity", "user_note", "status", "tags", "synonyms",
+             "checked_out_at", "checkout_reason"),
     "photo": ("item_id", "location_id", "position"),
 }
 
@@ -212,9 +213,18 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
             data.pop("status", None)
         if "location_id" in data:
             data["location_id"] = _resolve_location_id(db, data["location_id"])
+        checkout = "checked_out_at" in data
+        out_at = _parse_time(data.pop("checked_out_at", None))
+        reason = data.pop("checkout_reason", None)
         if obj is None:
-            return inv.create_item(db, uid, {**data, "id": op.id})
-        inv.update_item(db, uid, obj, data)
+            obj = inv.create_item(db, uid, {**data, "id": op.id})
+        else:
+            inv.update_item(db, uid, obj, data)
+        if checkout and out_at is not None:
+            inv.checkout_item(db, uid, obj, reason if reason is not None else obj.checkout_reason, at=out_at)
+        elif checkout and obj.checked_out_at is not None:
+            # Back in: location_id in the same op says where to (already applied above).
+            inv.checkin_item(db, uid, obj)
         if obj.deleted_at is not None:
             obj.deleted_at = None
         return obj
