@@ -39,6 +39,15 @@ import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.BuildConfig
 import de.techkev.inventa.data.api.InventaApi
+import de.techkev.inventa.data.api.PasswordChange
+import de.techkev.inventa.data.api.apiError
+import de.techkev.inventa.ui.AdminRoute
+import de.techkev.inventa.ui.LocalAppVm
+import de.techkev.inventa.ui.admin.NavRow
+import de.techkev.inventa.ui.components.Lucide
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import de.techkev.inventa.data.prefs.AppPrefs
 import de.techkev.inventa.data.sync.SyncEngine
 import de.techkev.inventa.data.sync.SyncScheduler
@@ -72,6 +81,12 @@ class SettingsViewModel @Inject constructor(
         prefs.clearLogin()
     }
 
+    fun changePassword(current: String, new: String, done: (String?) -> Unit) = viewModelScope.launch {
+        runCatching { api.changePassword(PasswordChange(current, new)) }
+            .onSuccess { done(null) }
+            .onFailure { done(apiError(it)) }
+    }
+
     fun resetLocal() = viewModelScope.launch {
         withContext(Dispatchers.IO) { engine.resetLocal() }
         scheduler.syncNow()
@@ -86,6 +101,8 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
     val lastSync by vm.lastSync.collectAsStateWithLifecycle(null)
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var changingPassword by remember { mutableStateOf(false) }
+    val appVm = LocalAppVm.current
 
     Scaffold(topBar = {
         TopAppBar(title = { Text("Einstellungen") }, navigationIcon = {
@@ -96,6 +113,12 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
             ListItem(headlineContent = { Text(session.displayName) },
                 supportingContent = { Text(if (session.role == "admin") "Administrator" else "Mitglied") })
             ListItem(headlineContent = { Text("Server") }, supportingContent = { Text(session.serverUrl) })
+            ListItem(headlineContent = { Text("Passwort ändern") }, modifier = Modifier.clickable { changingPassword = true })
+            if (session.role == "admin") Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                NavRow("Verwaltung", "Server-Einstellungen, KI, Benutzer, Ort-Typen, Backups", Lucide.SETTINGS) {
+                    nav.navigate(AdminRoute())
+                }
+            }
             HorizontalDivider()
             ListItem(
                 headlineContent = { Text("Bilder nur im WLAN laden") },
@@ -122,6 +145,32 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
             text = { Text("Die lokalen Daten werden gelöscht. Noch nicht übertragene Änderungen gehen verloren.") },
             confirmButton = { TextButton(onClick = { confirmLogout = false; vm.logout() }) { Text("Abmelden") } },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Abbrechen") } },
+        )
+    }
+    if (changingPassword) {
+        var current by remember { mutableStateOf("") }
+        var new by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { changingPassword = false },
+            title = { Text("Passwort ändern") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(current, { current = it }, label = { Text("Aktuelles Passwort") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(new, { new = it }, label = { Text("Neues Passwort") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), supportingText = { Text("Mindestens 8 Zeichen") })
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.changePassword(current, new) { e ->
+                        if (e == null) { changingPassword = false; appVm.message("Passwort geändert") } else error = e
+                    }
+                }) { Text("Ändern") }
+            },
+            dismissButton = { TextButton(onClick = { changingPassword = false }) { Text("Abbrechen") } },
         )
     }
     if (confirmReset) {

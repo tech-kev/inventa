@@ -103,12 +103,101 @@ data class HistoryEntry(
 @Serializable
 data class InboxStats(
     val pending: Int = 0,
+    val stalled: Int = 0,
+    val analyzable: Int = 0,
     @SerialName("estimated_cost_usd") val estimatedCostUsd: Double? = null,
     val trigger: String = "auto",
     val paused: Boolean = false,
     @SerialName("pause_reason") val pauseReason: String? = null,
     @SerialName("confirm_threshold") val confirmThreshold: Double = 0.85,
+    @SerialName("batch_active_items") val batchActiveItems: Int = 0,
 )
 
 @Serializable
 data class AnalyzeResponse(val queued: Int = 0, val message: String? = null)
+
+@Serializable
+data class ReanalyzeRequest(val hint: String = "")
+
+@Serializable
+data class PasswordChange(
+    @SerialName("current_password") val currentPassword: String,
+    @SerialName("new_password") val newPassword: String,
+)
+
+@Serializable
+data class LabelRequest(
+    @SerialName("location_ids") val locationIds: List<String>,
+    val template: String? = null,
+    @SerialName("start_position") val startPosition: Int = 1,
+    val copies: Int = 1,
+    val outline: Boolean = false,
+)
+
+@Serializable
+data class AdminUser(
+    val id: String,
+    val username: String,
+    @SerialName("display_name") val displayName: String = "",
+    val role: String = "member",
+    val disabled: Boolean = false,
+    @SerialName("last_active") val lastActive: String? = null,
+)
+
+@Serializable
+data class NewUser(
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    val password: String,
+    val role: String,
+)
+
+@Serializable
+data class UserPatch(
+    @SerialName("display_name") val displayName: String? = null,
+    val role: String? = null,
+    val disabled: Boolean? = null,
+    val password: String? = null,
+)
+
+@Serializable
+data class AdminDevice(
+    val id: String,
+    val name: String,
+    val user: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("last_seen") val lastSeen: String? = null,
+    @SerialName("revoked_at") val revokedAt: String? = null,
+)
+
+@Serializable
+data class TypeBody(val name: String? = null, val icon: String? = null, val color: String? = null, val position: Int? = null)
+
+@Serializable
+data class BackupInfo(val name: String, @SerialName("size_bytes") val size: Long = 0, @SerialName("created_at") val createdAt: String? = null)
+
+@Serializable
+data class SystemCounts(val locations: Int = 0, val items: Int = 0, val photos: Int = 0, val users: Int = 0)
+
+@Serializable
+data class SystemInfo(val version: String = "", val counts: SystemCounts = SystemCounts(),
+                      @SerialName("db_size_bytes") val dbSizeBytes: Long = 0)
+
+@Serializable
+data class MonthCost(val month: String, @SerialName("cost_usd") val costUsd: Double = 0.0, val jobs: Int = 0)
+
+@Serializable
+data class AiCosts(
+    val months: List<MonthCost> = emptyList(),
+    @SerialName("current_month_usd") val currentMonthUsd: Double = 0.0,
+    @SerialName("budget_usd") val budgetUsd: Double = 0.0,
+)
+
+@Serializable
+data class ActivityEntry(
+    val id: Long,
+    val user: String? = null,
+    val action: String,
+    val summary: String = "",
+    @SerialName("created_at") val createdAt: String,
+)

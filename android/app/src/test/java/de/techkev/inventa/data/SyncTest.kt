@@ -89,6 +89,35 @@ class SyncTest {
     }
 
     @Test
+    fun checkoutSurvivesLaterEditsAndCheckinClearsIt() = runBlocking {
+        val loc = repo.createLocation("Werkstatt", null, null)
+        val item = repo.createItem(loc.id)
+        repo.checkout(item.id, "  Ausgeliehen   an Nachbar ")
+        val out = repo.item(item.id)!!
+        assertNotNull(out.checkedOutAt)
+        assertEquals("Ausgeliehen an Nachbar", out.checkoutReason)
+        assertEquals(loc.id, out.locationId)
+        // A later edit must not drop the pending checkout from the op.
+        repo.updateItem(out.copy(name = "Bohrmaschine"))
+        val data = Json.parseToJsonElement(db.outbox().get("item:${item.id}")!!.dataJson) as kotlinx.serialization.json.JsonObject
+        assertEquals("Bohrmaschine", data["name"]!!.jsonPrimitive.content)
+        assertNotNull(data["checked_out_at"]!!.jsonPrimitive.content)
+        assertEquals("Ausgeliehen an Nachbar", data["checkout_reason"]!!.jsonPrimitive.content)
+
+        repo.checkin(item.id)
+        val back = repo.item(item.id)!!
+        assertNull(back.checkedOutAt)
+        assertEquals(loc.id, back.locationId)
+        val after = Json.parseToJsonElement(db.outbox().get("item:${item.id}")!!.dataJson) as kotlinx.serialization.json.JsonObject
+        assertEquals(kotlinx.serialization.json.JsonNull, after["checked_out_at"])
+
+        val other = repo.createLocation("Keller", null, null)
+        repo.checkout(item.id, "")
+        repo.checkin(item.id, other.id, move = true)
+        assertEquals(other.id, repo.item(item.id)!!.locationId)
+    }
+
+    @Test
     fun createThenDeleteBeforeSyncLeavesNothing() = runBlocking {
         val item = repo.createItem(null)
         repo.deleteItem(item.id)

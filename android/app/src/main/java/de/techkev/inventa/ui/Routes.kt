@@ -11,6 +11,13 @@ import kotlinx.serialization.Serializable
 @Serializable data class ItemRoute(val id: String)
 @Serializable data class MoveRoute(val kind: String, val id: String)
 @Serializable object SettingsRoute
+@Serializable object InboxRoute
+/** "unplaced" (Ohne Ort) or "checked_out" (Entnommen). */
+@Serializable data class ItemListRoute(val mode: String)
+@Serializable data class PhotoViewerRoute(val itemId: String, val index: Int = 0)
+@Serializable data class AddPhotosRoute(val itemId: String)
+/** Administration (admins): one section per screen, "" = overview. */
+@Serializable data class AdminRoute(val section: String = "")
 
 /** Tab "Erfassen". */
 @Serializable object CaptureRoute

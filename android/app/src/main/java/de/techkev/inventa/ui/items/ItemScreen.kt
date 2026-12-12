@@ -50,7 +50,23 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.api.HistoryEntry
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import de.techkev.inventa.data.api.InventaApi
+import de.techkev.inventa.data.api.ReanalyzeRequest
+import de.techkev.inventa.data.api.apiError
+import de.techkev.inventa.data.repo.PhotoImport
+import de.techkev.inventa.data.sync.SyncScheduler
+import de.techkev.inventa.ui.AddPhotosRoute
+import de.techkev.inventa.ui.PhotoViewerRoute
+import de.techkev.inventa.ui.components.CheckedOutBadge
+import de.techkev.inventa.ui.components.OutlineButton
+import de.techkev.inventa.ui.components.PrimaryButton
+import de.techkev.inventa.ui.components.LabeledField
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import de.techkev.inventa.data.db.ItemEntity
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.ui.LocalAppVm
@@ -75,6 +91,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -84,10 +101,17 @@ import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class ItemViewModel @Inject constructor(private val repo: InventoryRepository, private val api: InventaApi) : ViewModel() {
+class ItemViewModel @Inject constructor(
+    private val repo: InventoryRepository,
+    private val api: InventaApi,
+    private val photoImport: PhotoImport,
+    private val scheduler: SyncScheduler,
+) : ViewModel() {
     private val id = MutableStateFlow("")
     val item = id.flatMapLatest { repo.observeItem(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val photos = id.flatMapLatest { repo.observePhotos(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val users = repo.observeUsers().map { u -> u.associate { it.id to it.displayName } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     var history by mutableStateOf<List<HistoryEntry>?>(null)
         private set
     var historyError by mutableStateOf<String?>(null)
@@ -100,6 +124,22 @@ class ItemViewModel @Inject constructor(private val repo: InventoryRepository, p
     fun delete(done: () -> Unit) = viewModelScope.launch {
         repo.deleteItem(id.value)
         done()
+    }
+
+    fun checkout(reason: String) = viewModelScope.launch { repo.checkout(id.value, reason) }
+
+    fun checkin(move: Boolean, locationId: String?) = viewModelScope.launch { repo.checkin(id.value, locationId, move) }
+
+    fun importPhotos(uris: List<Uri>, done: (Int) -> Unit) = viewModelScope.launch { done(photoImport.addToItem(id.value, uris)) }
+
+    /** Online only: the server needs the item and its photo. */
+    fun reanalyze(hint: String, done: (String) -> Unit) = viewModelScope.launch {
+        runCatching { api.reanalyze(id.value, ReanalyzeRequest(hint.trim())) }
+            .onSuccess {
+                scheduler.syncNow()
+                done("Wird neu identifiziert. Der Vorschlag erscheint in der Inbox.")
+            }
+            .onFailure { done(apiError(it)) }
     }
 
     fun loadHistory() = viewModelScope.launch {
@@ -119,9 +159,19 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
     val photos by vm.photos.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
     val appVm = LocalAppVm.current
+    val users by vm.users.collectAsStateWithLifecycle()
     var edit by rememberSaveable { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var addPhoto by rememberSaveable { mutableStateOf(false) }
+    var checkingOut by rememberSaveable { mutableStateOf(false) }
+    var checkingIn by rememberSaveable { mutableStateOf(false) }
+    var reanalyzing by rememberSaveable { mutableStateOf(false) }
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) vm.importPhotos(uris) { n ->
+            appVm.message(if (n == uris.size) (if (n == 1) "1 Foto hinzugefügt" else "$n Fotos hinzugefügt") else "$n von ${uris.size} Fotos hinzugefügt")
+        }
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,7 +195,10 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                 } else {
                     val pager = rememberPagerState { photos.size }
                     HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
-                        PhotoImage(photos[page], "$title, Foto ${page + 1} von ${photos.size}", Modifier.fillMaxSize(),
+                        PhotoImage(photos[page], "$title, Foto ${page + 1} von ${photos.size}",
+                            Modifier.fillMaxSize().clickable(role = Role.Image, onClickLabel = "Vollbild") {
+                                nav.navigate(PhotoViewerRoute(it.id, page))
+                            },
                             preferOriginal = true, contentScale = ContentScale.Crop, category = it.category, placeholderIconSize = 112.dp)
                     }
                     Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).height(28.dp).clip(RoundedCornerShape(14.dp))
@@ -153,11 +206,39 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                         Text("${pager.currentPage + 1} / ${photos.size}", style = Type.captionSemi, color = Color.White)
                     }
                 }
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(12.dp).height(32.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xC712181C)).clickable(role = Role.Button) { addPhoto = true }.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Lucide.icon(Lucide.IMAGE_PLUS), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Text("Foto hinzufügen", style = Type.captionSemi, color = Color.White)
+                }
             }
             // Name
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = Type.title, color = Ink.ink, fontStyle = if (ai) FontStyle.Italic else FontStyle.Normal)
                 if (ai) AiBadge()
+            }
+            // Taken out
+            if (it.checkedOutAt != null) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.warnBg).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Lucide.icon(Lucide.PACKAGE_OPEN), contentDescription = null, tint = Ink.warnInk, modifier = Modifier.size(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Entnommen" + (it.checkoutReason.takeIf { r -> r.isNotBlank() }?.let { r -> ": $r" } ?: ""),
+                                style = Type.bodySemi, color = Ink.warnInk)
+                            Text(relativeDays(it.checkedOutAt) + (it.checkedOutBy?.let { u -> users[u] }?.let { n -> " von $n" } ?: ""),
+                                style = Type.caption, color = Ink.warnInk)
+                        }
+                    }
+                    PrimaryButton("Wieder einlagern", { checkingIn = true }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.PUT_BACK),
+                        height = 48.dp)
+                }
             }
             // Location
             val leaf = it.locationId?.let { l -> catalog.locations[l] }
@@ -204,6 +285,13 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                 TonalButton("Verschieben", { nav.navigate(MoveRoute("item", it.id)) }, Modifier.weight(1f), icon = Lucide.icon(Lucide.MOVE))
                 TonalButton("Bearbeiten", { edit = true }, Modifier.weight(1f), icon = Lucide.icon(Lucide.EDIT))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (it.checkedOutAt == null) OutlineButton("Entnehmen", { checkingOut = true }, Modifier.weight(1f),
+                    icon = Lucide.icon(Lucide.TAKE_OUT), height = 48.dp)
+                OutlineButton("Neu identifizieren", {
+                    if (photos.isEmpty()) appVm.message("Dafür braucht der Gegenstand ein Foto.") else reanalyzing = true
+                }, Modifier.weight(1f), icon = Lucide.icon(Lucide.SCAN_SEARCH), height = 48.dp)
+            }
             Row(
                 Modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { showHistory = true; vm.loadHistory() }
                     .padding(horizontal = 4.dp),
@@ -219,6 +307,45 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
         if (edit) ItemEditSheet(it, "Bearbeiten", "Speichern", onDismiss = { edit = false }) { updated ->
             vm.save(updated)
             edit = false
+        }
+        if (addPhoto) InventaSheet(onDismiss = { addPhoto = false }) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Foto hinzufügen", style = Type.h1, color = Ink.ink)
+                PrimaryButton("Kamera", { addPhoto = false; nav.navigate(AddPhotosRoute(it.id)) }, Modifier.fillMaxWidth(),
+                    icon = Lucide.icon(Lucide.CAMERA))
+                OutlineButton("Aus der Galerie", {
+                    addPhoto = false
+                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.GALLERY))
+            }
+        }
+        if (checkingOut) CheckoutSheet(it, onDismiss = { checkingOut = false }) { reason ->
+            checkingOut = false
+            vm.checkout(reason)
+            appVm.message("Entnommen")
+        }
+        if (checkingIn) CheckinSheet(it, onDismiss = { checkingIn = false }) { move, locationId ->
+            checkingIn = false
+            vm.checkin(move, locationId)
+            appVm.message(if (move && locationId != null) "Eingelagert in ${catalog.pathLabel(locationId)}" else if (move) "Eingelagert, ohne Ort" else "Eingelagert")
+        }
+        if (reanalyzing) {
+            var hint by rememberSaveable { mutableStateOf("") }
+            InventaSheet(onDismiss = { reanalyzing = false }) {
+                Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Neu identifizieren", style = Type.h1, color = Ink.ink)
+                    Text("Die KI analysiert das Hauptfoto erneut. Ihr Vorschlag landet in der Inbox. Braucht Verbindung zum Server.",
+                        style = Type.small, color = Ink.ink2)
+                    LabeledField("Hinweis für die KI (optional)", hint, { v -> hint = v.take(2000) }, Modifier.fillMaxWidth(),
+                        placeholder = "z. B. Ladegerät für Bosch-Akkus")
+                    PrimaryButton("Analysieren", {
+                        reanalyzing = false
+                        vm.reanalyze(hint) { msg -> appVm.message(msg) }
+                    }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.SCAN_SEARCH))
+                }
+            }
         }
         if (showHistory) InventaSheet(onDismiss = { showHistory = false }) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

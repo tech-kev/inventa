@@ -2,8 +2,11 @@ package de.techkev.inventa.data.api
 
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -49,4 +52,68 @@ interface InventaApi {
 
     @POST("api/inbox/analyze")
     suspend fun analyzeNow(): AnalyzeResponse
+
+    /** "Neu identifizieren": fresh AI analysis, optionally with a hint. */
+    @POST("api/items/{id}/reanalyze")
+    suspend fun reanalyze(@Path("id") id: String, @Body body: ReanalyzeRequest): ResponseBody
+
+    @POST("api/auth/password")
+    suspend fun changePassword(@Body body: PasswordChange): ResponseBody
+
+    @Streaming
+    @POST("api/labels/pdf")
+    suspend fun labelsPdf(@Body body: LabelRequest): ResponseBody
+
+    @GET("api/labels/templates")
+    suspend fun labelTemplates(): JsonObject
+
+    // --- administration (admins only) -------------------------------------------
+
+    @GET("api/admin/settings")
+    suspend fun adminSettings(): JsonObject
+
+    @PATCH("api/admin/settings")
+    suspend fun patchSettings(@Body body: JsonObject): JsonObject
+
+    @GET("api/admin/users")
+    suspend fun users(): List<AdminUser>
+
+    @POST("api/admin/users")
+    suspend fun createUser(@Body body: NewUser): AdminUser
+
+    @PATCH("api/admin/users/{id}")
+    suspend fun updateUser(@Path("id") id: String, @Body body: UserPatch): AdminUser
+
+    @DELETE("api/admin/users/{id}")
+    suspend fun deleteUser(@Path("id") id: String): ResponseBody
+
+    @GET("api/admin/devices")
+    suspend fun devices(): List<AdminDevice>
+
+    @DELETE("api/admin/devices/{id}")
+    suspend fun revokeDevice(@Path("id") id: String): ResponseBody
+
+    @POST("api/location-types")
+    suspend fun createType(@Body body: TypeBody): JsonObject
+
+    @PATCH("api/location-types/{id}")
+    suspend fun updateType(@Path("id") id: String, @Body body: TypeBody): JsonObject
+
+    @DELETE("api/location-types/{id}")
+    suspend fun deleteType(@Path("id") id: String): ResponseBody
+
+    @GET("api/admin/backups")
+    suspend fun backups(): List<BackupInfo>
+
+    @POST("api/admin/backups")
+    suspend fun createBackup(): JsonObject
+
+    @GET("api/admin/system")
+    suspend fun system(): SystemInfo
+
+    @GET("api/admin/ai/costs")
+    suspend fun aiCosts(): AiCosts
+
+    @GET("api/admin/activity")
+    suspend fun activity(@Query("limit") limit: Int = 100): List<ActivityEntry>
 }

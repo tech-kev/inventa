@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import de.techkev.inventa.data.db.InventaDatabase
 import de.techkev.inventa.data.db.MIGRATION_1_2
+import de.techkev.inventa.data.db.MIGRATION_2_3
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -19,13 +20,13 @@ import java.io.File
 
 /**
  * Builds a database exactly like schema v1 (from the exported JSON), then lets
- * Room open it with MIGRATION_1_2. Room validates the result against v2 and
- * fails on any mismatch; existing rows must survive.
+ * Room open it with all migrations. Room validates the result against the
+ * current schema and fails on any mismatch; existing rows must survive.
  */
 @RunWith(RobolectricTestRunner::class)
 class MigrationTest {
     @Test
-    fun migrate1To2KeepsDataAndAddsSessions() = runBlocking {
+    fun migrate1To3KeepsDataAndAddsSessionsAndCheckout() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -49,11 +50,12 @@ class MigrationTest {
             raw.version = 1
         }
 
-        val db = Room.databaseBuilder(context, InventaDatabase::class.java, name).addMigrations(MIGRATION_1_2).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(context, InventaDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).allowMainThreadQueries().build()
         try {
             assertEquals("Elektro", db.locations().get("l1")!!.name)
             assertNull(db.captureSessions().open())
-            assertEquals(2, db.openHelper.readableDatabase.version)
+            assertEquals(3, db.openHelper.readableDatabase.version)
+            assertEquals(emptyList<Any>(), db.items().all().filter { it.checkedOutAt != null })
         } finally {
             db.close()
             context.deleteDatabase(name)

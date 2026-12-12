@@ -294,7 +294,21 @@ fun AiBadge(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(Lucide.icon(Lucide.SPARK), contentDescription = null, tint = Ink.onTonal, modifier = Modifier.size(12.dp))
-        Text("KI-Vorschlag, am PC bestätigen", style = Type.captionSemi, color = Ink.onTonal)
+        Text("KI-Vorschlag", style = Type.captionSemi, color = Ink.onTonal)
+    }
+}
+
+/** "Entnommen: Reparatur" on rows and in the item details. */
+@Composable
+fun CheckedOutBadge(reason: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.height(24.dp).clip(RoundedCornerShape(12.dp)).background(Ink.warnBg).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(Lucide.icon(Lucide.PACKAGE_OPEN), contentDescription = null, tint = Ink.warnInk, modifier = Modifier.size(12.dp))
+        Text(if (reason.isBlank()) "Entnommen" else "Entnommen: $reason", style = Type.captionSemi, color = Ink.warnInk,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -320,6 +334,7 @@ fun ResultRow(item: ItemEntity, catalog: CatalogSnapshot, onClick: () -> Unit, o
                 Text(if (item.locationId == null) "Ohne Ort" else catalog.shortPath(item.locationId), style = Type.captionSemi,
                     color = locColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (item.checkedOutAt != null) CheckedOutBadge(item.checkoutReason)
         }
     }
 }
@@ -340,6 +355,7 @@ fun ContentRow(item: ItemEntity, catalog: CatalogSnapshot, onClick: () -> Unit, 
             if (item.description.isNotBlank()) Text(item.description, style = ts(14.sp, lineHeight = 20.sp), color = Ink.ink2,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (ai) AiBadge()
+            if (item.checkedOutAt != null) CheckedOutBadge(item.checkoutReason)
         }
     }
 }

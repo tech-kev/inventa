@@ -33,7 +33,8 @@ object Payloads {
         if (includeToken) put("tag_token", e.tagToken)
     }
 
-    fun item(e: ItemEntity): JsonObject = buildJsonObject {
+    /** `checkout` adds the "Entnommen" fields; only sent when that state changes, so edits never undo it. */
+    fun item(e: ItemEntity, checkout: Boolean = false): JsonObject = buildJsonObject {
         put("location_id", e.locationId)
         put("name", e.name)
         put("description", e.description)
@@ -43,6 +44,10 @@ object Payloads {
         put("tags", JsonArray(e.tags.map(::JsonPrimitive)))
         put("synonyms", JsonArray(e.synonyms.map(::JsonPrimitive)))
         if (e.status == "confirmed") put("status", "confirmed")
+        if (checkout) {
+            put("checked_out_at", e.checkedOutAt?.let(::iso))
+            put("checkout_reason", e.checkoutReason)
+        }
     }
 
     fun photo(e: PhotoEntity): JsonObject = buildJsonObject {
@@ -112,6 +117,9 @@ object Payloads {
         createdAt = time(d.str("created_at")) ?: System.currentTimeMillis(),
         updatedAt = time(d.str("updated_at")) ?: System.currentTimeMillis(),
         createdBy = d.str("created_by"),
+        checkedOutAt = time(d.str("checked_out_at")),
+        checkedOutBy = d.str("checked_out_by"),
+        checkoutReason = d.str("checkout_reason") ?: "",
     )
 
     fun toPhoto(d: JsonObject, seq: Long, local: PhotoEntity?) = PhotoEntity(

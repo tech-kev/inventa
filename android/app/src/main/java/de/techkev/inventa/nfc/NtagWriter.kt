@@ -5,6 +5,7 @@ import android.nfc.NdefRecord
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
+import de.techkev.inventa.BuildConfig
 import java.io.IOException
 
 class NfcWriteException(message: String) : IOException(message)
@@ -81,7 +82,7 @@ object NtagWriter {
                     protectedNow = false
                 }
             }
-            verify(nfcA, url)
+            verify(nfcA, chip, url)
             return WriteResult(uidHex(tag), protectedNow)
         } finally {
             runCatching { nfcA.close() }
@@ -146,13 +147,29 @@ object NtagWriter {
         else if (page3[0] != 0xE1.toByte()) throw NfcWriteException("Der Tag ist nicht für NDEF formatiert.")
     }
 
-    private fun ndefBytes(url: String): ByteArray = NdefMessage(NdefRecord.createUri(url)).toByteArray()
+    /**
+     * URL first (iPhones and other readers use the first record), then an Android
+     * Application Record: Android then always opens Inventa instead of the browser,
+     * even when its intent filter is not chosen. Without the app installed, Android
+     * would offer the Play Store, so the URL record stays the main content.
+     */
+    private fun ndefMessage(url: String, withAar: Boolean = true): NdefMessage =
+        if (withAar) NdefMessage(NdefRecord.createUri(url), NdefRecord.createApplicationRecord(BuildConfig.APPLICATION_ID))
+        else NdefMessage(NdefRecord.createUri(url))
+
+    /** Largest message that fits: with app record if possible, else the URL alone. */
+    private fun ndefBytes(url: String, capacity: Int = Int.MAX_VALUE): ByteArray {
+        val full = ndefMessage(url).toByteArray()
+        return if (full.size + 3 <= capacity && full.size < 0xFF) full else ndefMessage(url, withAar = false).toByteArray()
+    }
+
+    private fun capacityOf(chip: Chip) = (chip.lastUserPage - FIRST_USER_PAGE + 1) * 4
 
     private fun writeNdef(nfcA: NfcA, chip: Chip, url: String) {
-        val msg = ndefBytes(url)
+        val capacity = capacityOf(chip)
+        val msg = ndefBytes(url, capacity)
         val tlv = byteArrayOf(0x03, msg.size.toByte()) + msg + byteArrayOf(0xFE.toByte())
         if (msg.size >= 0xFF) throw NfcWriteException("URL zu lang für den Tag.")
-        val capacity = (chip.lastUserPage - FIRST_USER_PAGE + 1) * 4
         if (tlv.size > capacity) throw NfcWriteException("URL passt nicht auf den Tag.")
         val padded = tlv + ByteArray((4 - tlv.size % 4) % 4)
         for (i in padded.indices step 4) writePage(nfcA, FIRST_USER_PAGE + i / 4, padded.copyOfRange(i, i + 4))
@@ -168,8 +185,8 @@ object NtagWriter {
         writePage(nfcA, chip.cfgPage, byteArrayOf(cfg[0], cfg[1], cfg[2], FIRST_USER_PAGE.toByte()))
     }
 
-    private fun verify(nfcA: NfcA, url: String) {
-        val expected = ndefBytes(url)
+    private fun verify(nfcA: NfcA, chip: Chip, url: String) {
+        val expected = ndefBytes(url, capacityOf(chip))
         val first = read(nfcA, FIRST_USER_PAGE)
         if (first[0] != 0x03.toByte() || (first[1].toInt() and 0xFF) != expected.size) {
             throw NfcWriteException("Prüfung nach dem Schreiben fehlgeschlagen. Bitte Tag länger anhalten.")
@@ -182,7 +199,8 @@ object NtagWriter {
         ndef.connect()
         try {
             if (!ndef.isWritable) throw NfcWriteException("Der Tag ist schreibgeschützt.")
-            ndef.writeNdefMessage(NdefMessage(NdefRecord.createUri(url)))
+            val full = ndefMessage(url)
+            ndef.writeNdefMessage(if (full.byteArrayLength <= ndef.maxSize) full else ndefMessage(url, withAar = false))
         } finally {
             runCatching { ndef.close() }
         }

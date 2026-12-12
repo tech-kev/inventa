@@ -1,7 +1,10 @@
 package de.techkev.inventa
 
 import android.content.Intent
+import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
+import androidx.core.content.IntentCompat
+import de.techkev.inventa.core.TagUrl
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,7 +45,18 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val action = intent?.action ?: return
         if (action == Intent.ACTION_VIEW || action == NfcAdapter.ACTION_NDEF_DISCOVERED) {
-            intent.dataString?.let { nfc.dispatchUrl(it) }
+            (intent.dataString ?: ndefUrl(intent))?.let { nfc.dispatchUrl(it) }
+        } else if (action == Intent.ACTION_MAIN || action == NfcAdapter.ACTION_TAG_DISCOVERED || action == NfcAdapter.ACTION_TECH_DISCOVERED) {
+            // Started through the tag's app record: the URL is only in the NDEF extras.
+            ndefUrl(intent)?.let { nfc.dispatchUrl(it) }
         }
+    }
+
+    private fun ndefUrl(intent: Intent): String? {
+        val messages = IntentCompat.getParcelableArrayExtra(intent, NfcAdapter.EXTRA_NDEF_MESSAGES, NdefMessage::class.java)
+            ?: return null
+        return messages.filterIsInstance<NdefMessage>().flatMap { it.records.toList() }
+            .firstNotNullOfOrNull { r -> runCatching { r.toUri()?.toString() }.getOrNull() }
+            ?.takeIf { TagUrl.token(it) != null }
     }
 }

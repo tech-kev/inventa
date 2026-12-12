@@ -10,7 +10,9 @@ import de.techkev.inventa.data.db.OutboxEntity
 import de.techkev.inventa.data.db.PhotoEntity
 import de.techkev.inventa.data.prefs.AppPrefs
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,8 +58,12 @@ class InventoryRepository @Inject constructor(
     fun observeLatestSuggestion(itemId: String) = db.suggestions().observeLatest(itemId)
     fun observeLatestSuggestions() = db.suggestions().observeLatestAll()
     fun observeUsers() = db.users().observeAll()
+    fun observeUnplaced() = items.observeUnplaced()
+    fun observeCheckedOut() = items.observeCheckedOut()
+    fun observeSuggested() = items.observeSuggested()
 
     suspend fun location(id: String) = locations.get(id)
+    suspend fun allLocations() = locations.all()
     suspend fun item(id: String) = items.get(id)
     suspend fun locationByToken(token: String) = locations.byToken(token)
     suspend fun locationByNfcUid(uid: String) = locations.byNfcUid(uid)
@@ -87,13 +93,18 @@ class InventoryRepository @Inject constructor(
             outbox.delete(key)
             return
         }
+        // Optional keys of the pending version (tag token, confirm, checkout) survive a newer edit.
+        val merged = if (op == "upsert" && existing?.op == "upsert") {
+            val old = runCatching { Json.parseToJsonElement(existing.dataJson).jsonObject }.getOrNull()
+            if (old != null) JsonObject(old + data) else data
+        } else data
         outbox.put(
             OutboxEntity(
                 key = key,
                 entity = entity,
                 entityId = id,
                 op = op,
-                dataJson = data.toString(),
+                dataJson = merged.toString(),
                 // The server has not seen the earlier pending version, so keep its base.
                 baseSeq = existing?.baseSeq ?: baseSeq,
                 opId = Ids.uuid7(),
@@ -210,6 +221,31 @@ class InventoryRepository @Inject constructor(
         trigger.changed()
     }
 
+    /** "Entnehmen": the item stays assigned to its location and can be put back later. */
+    suspend fun checkout(id: String, reason: String) {
+        db.withTransaction {
+            val current = items.get(id) ?: return@withTransaction
+            val row = current.copy(checkedOutAt = current.checkedOutAt ?: System.currentTimeMillis(), checkedOutBy = userId(),
+                checkoutReason = reason.trim().replace(Regex("\\s+"), " ").take(300), updatedAt = System.currentTimeMillis())
+            items.upsert(row)
+            enqueue("item", row.id, "upsert", Payloads.item(row, checkout = true), base(current.seq))
+        }
+        trigger.changed()
+    }
+
+    /** "Wieder einlagern" into its old location, or into `locationId` when `move` is set. */
+    suspend fun checkin(id: String, locationId: String? = null, move: Boolean = false) {
+        db.withTransaction {
+            val current = items.get(id) ?: return@withTransaction
+            val row = current.copy(checkedOutAt = null, checkedOutBy = null, checkoutReason = "",
+                locationId = if (move) locationId else current.locationId, updatedAt = System.currentTimeMillis())
+            items.upsert(row)
+            enqueue("item", row.id, "upsert", Payloads.item(row, checkout = true), base(current.seq))
+            reindex(row.id)
+        }
+        trigger.changed()
+    }
+
     suspend fun moveItem(id: String, locationId: String?) {
         val item = items.get(id) ?: return
         updateItem(item.copy(locationId = locationId))
@@ -253,6 +289,23 @@ class InventoryRepository @Inject constructor(
         }
         trigger.changed()
         return photo
+    }
+
+    /** Moves a photo to the front; it becomes the item's main photo (also for the AI). */
+    suspend fun makeMainPhoto(photoId: String) {
+        db.withTransaction {
+            val photo = photos.get(photoId) ?: return@withTransaction
+            val itemId = photo.itemId ?: return@withTransaction
+            val ordered = listOf(photo) + photos.forItem(itemId).filter { it.id != photoId }
+            ordered.forEachIndexed { i, p ->
+                if (p.position != i) {
+                    val row = p.copy(position = i)
+                    photos.upsert(row)
+                    enqueue("photo", row.id, "upsert", Payloads.photo(row), base(p.seq))
+                }
+            }
+        }
+        trigger.changed()
     }
 
     /** Removes one photo; a photo the server never saw simply disappears from the outbox. */

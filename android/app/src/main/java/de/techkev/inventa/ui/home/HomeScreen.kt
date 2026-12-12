@@ -1,6 +1,18 @@
 package de.techkev.inventa.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import de.techkev.inventa.ui.theme.ts
+import de.techkev.inventa.ui.components.softShadow
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +45,8 @@ import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.data.sync.SyncPhase
 import de.techkev.inventa.data.sync.SyncScheduler
 import de.techkev.inventa.data.sync.SyncStatus
+import de.techkev.inventa.ui.InboxRoute
+import de.techkev.inventa.ui.ItemListRoute
 import de.techkev.inventa.ui.ItemRoute
 import de.techkev.inventa.ui.LocalAppVm
 import de.techkev.inventa.ui.LocationRoute
@@ -53,6 +67,7 @@ import de.techkev.inventa.ui.openCapture
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -69,9 +84,14 @@ class HomeViewModel @Inject constructor(
     val itemCount = repo.observeItemChanges().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val refreshing = syncStatus.state.map { it.phase == SyncPhase.Running }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val shortcuts = combine(repo.observeSuggested(), repo.observeUnplaced(), repo.observeCheckedOut()) { a, b, c ->
+        Shortcuts(a.size, b.size, c.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Shortcuts())
 
     fun refresh() = scheduler.syncNow()
 }
+
+data class Shortcuts(val inbox: Int = 0, val unplaced: Int = 0, val checkedOut: Int = 0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +103,7 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
     val tree by vm.tree.collectAsStateWithLifecycle()
     val itemCount by vm.itemCount.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val shortcuts by vm.shortcuts.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
     val launcher = LocalAppVm.current.captureLauncher
     var showFilter by rememberSaveable { mutableStateOf(false) }
@@ -109,6 +130,19 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
                     resultItems(res, filter, catalog, onOpen = { nav.navigate(ItemRoute(it.id)) },
                         onMove = { nav.navigate(MoveRoute("item", it.id)) })
                 } else {
+                    item(key = "__shortcuts") {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ShortcutTile("Inbox", shortcuts.inbox, Lucide.SPARKLES, highlight = shortcuts.inbox > 0, Modifier.weight(1f)) {
+                                nav.navigate(InboxRoute)
+                            }
+                            ShortcutTile("Ohne Ort", shortcuts.unplaced, Lucide.MAP_PIN_OFF, highlight = false, Modifier.weight(1f)) {
+                                nav.navigate(ItemListRoute("unplaced"))
+                            }
+                            ShortcutTile("Entnommen", shortcuts.checkedOut, Lucide.PACKAGE_OPEN, highlight = false, Modifier.weight(1f)) {
+                                nav.navigate(ItemListRoute("checked_out"))
+                            }
+                        }
+                    }
                     item(key = "__places_head") {
                         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle("Meine Orte", Modifier.weight(1f))
@@ -135,4 +169,20 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
         LocationSheetMode.root(), onDismiss = { newRoot = false },
         onCapture = { id -> nav.openCapture(launcher, id) },
     )
+}
+
+/** Square-ish card with icon, count and label (Inbox, Ohne Ort, Entnommen). */
+@Composable
+private fun ShortcutTile(label: String, count: Int, icon: String, highlight: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.softShadow(shape).clip(shape).background(if (highlight) Ink.tonal else Ink.card)
+            .clickable(role = Role.Button, onClickLabel = "$label öffnen", onClick = onClick)
+            .semantics(mergeDescendants = true) {}.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Lucide.icon(icon), contentDescription = null, tint = if (highlight) Ink.onTonal else Ink.ink2, modifier = Modifier.size(20.dp))
+        Text("$count", style = ts(22.sp, FontWeight.W800), color = if (highlight) Ink.onTonal else Ink.ink)
+        Text(label, style = Type.captionSemi, color = if (highlight) Ink.onTonal else Ink.ink2, maxLines = 1)
+    }
 }

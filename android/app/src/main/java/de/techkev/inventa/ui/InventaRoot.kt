@@ -59,7 +59,12 @@ import de.techkev.inventa.ui.components.LocalCatalog
 import de.techkev.inventa.ui.components.LocalServerUrl
 import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.SyncIndicator
+import de.techkev.inventa.ui.admin.AdminScreen
 import de.techkev.inventa.ui.home.HomeScreen
+import de.techkev.inventa.ui.inbox.InboxScreen
+import de.techkev.inventa.ui.lists.ItemListScreen
+import de.techkev.inventa.ui.photos.AddPhotosScreen
+import de.techkev.inventa.ui.photos.PhotoViewerScreen
 import de.techkev.inventa.ui.home.LocationScreen
 import de.techkev.inventa.ui.items.ItemScreen
 import de.techkev.inventa.ui.login.LoginScreen
@@ -125,7 +130,9 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
         val backStack by nav.currentBackStackEntryAsState()
         val dest = backStack?.destination
         val inCapture = dest?.hasRoute<CaptureRoute>() == true
-        val showNav = !immersive.value && dest?.hasRoute<MoveRoute>() != true
+        val fullScreen = dest?.hasRoute<MoveRoute>() == true || dest?.hasRoute<PhotoViewerRoute>() == true ||
+            dest?.hasRoute<AddPhotosRoute>() == true
+        val showNav = !immersive.value && !fullScreen
 
         Scaffold(
             containerColor = Ink.bg,
@@ -184,6 +191,11 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                     composable<CaptureRoute> { CaptureScreen(nav) }
                     composable<MoveRoute> { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
                     composable<SettingsRoute> { SettingsScreen(nav) }
+                    composable<InboxRoute> { InboxScreen(nav) }
+                    composable<ItemListRoute> { ItemListScreen(nav, it.toRoute<ItemListRoute>().mode) }
+                    composable<PhotoViewerRoute> { val r = it.toRoute<PhotoViewerRoute>(); PhotoViewerScreen(nav, r.itemId, r.index) }
+                    composable<AddPhotosRoute> { AddPhotosScreen(nav, it.toRoute<AddPhotosRoute>().itemId) }
+                    composable<AdminRoute> { AdminScreen(nav, it.toRoute<AdminRoute>().section) }
                 }
             }
         }

@@ -27,6 +27,13 @@ Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](do
 - **Inbox**: Liste und Prüfbereich nebeneinander. Bestätigen speichert die Änderungen gleich mit, „Rückgängig“ setzt den Vorschlag zurück. „Neu analysieren“ schickt die Korrekturen als Hinweis an die KI. Tastatur: ↑/↓, Enter, E, Leertaste.
 - **Orte**: Baum mit Filter und Drag & Drop, Rechtsklick-Menü mit „Verschieben nach …“, Fotos per Drag & Drop hochladen (ein Foto = ein Gegenstand).
 - **Etiketten**: Ortsauswahl, Bogenvorlage, „Start bei Etikett“ und eine Live-Vorschau mit echten QR-Codes.
+- **Ohne Ort**: alle Gegenstände, die noch keinem Ort zugeordnet sind, mit „Einordnen“. Die Seitenleiste zeigt die Anzahl.
+- **Entnehmen und Einlagern**: Im Gegenstand-Panel (oder per Rechtsklick im Ort) „Entnehmen“ mit Grund, z. B. „Ausgeliehen“ oder „Reparatur“. Der Gegenstand bleibt seinem Ort zugeordnet. Die Seite **Entnommen** listet alles, was gerade nicht an seinem Platz ist, mit Grund, Person und Datum. „Einlagern“ legt ihn zurück an seinen Ort, „Anderswo …“ an einen anderen. In der Suche sind entnommene Gegenstände markiert.
+- **Neu identifizieren**: im Gegenstand-Panel, optional mit Hinweis für die KI. Der neue Vorschlag landet in der Inbox.
+
+| Entnommen | Gegenstand entnommen | Ohne Ort |
+|---|---|---|
+| ![Entnommen](screenshots/web-entnommen.png) | ![Panel mit Entnommen-Hinweis](screenshots/web-detail-entnommen.png) | ![Ohne Ort](screenshots/web-ohne-ort.png) |
 - **Einstellungen** (nur Admins): Karten mit eigenem Speichern-Knopf, ungespeicherte Änderungen werden markiert.
 - Der Darkmode folgt der Systemeinstellung. Unter 768 px Breite ersetzt eine kompakte Leiste oben die Seitenleiste.
 
@@ -58,6 +65,7 @@ Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-perm
 - **Proxy Host** auf `http://<docker-host>:8080`, SSL mit „Force SSL“. Websockets werden nicht benötigt.
 - **Upload-Größe:** Unter *Advanced → Custom Nginx Configuration* `client_max_body_size 30m;` eintragen (mindestens so groß wie „Maximale Bildgröße“ in den Einstellungen, Standard 25 MB). Cloudflare erlaubt im Free-Plan bis 100 MB pro Request.
 - **Weitergeleitete Header:** Inventa wertet `X-Forwarded-For/-Proto` und `CF-Connecting-IP` aus (Login-Rate-Limit, Secure-Cookie). Den Container-Port deshalb nicht direkt ins Internet freigeben, sondern nur über den Proxy erreichbar machen.
+- **„Block Common Exploits“** im Proxy Host blockt Query-Strings wie `?next=/t/…` mit 403. Inventa kodiert die Weiterleitung nach dem Login deshalb (`?next=%2Ft%2F…`). Wer die Option nutzt, sollte auf Server-Version mit diesem Fix aktualisieren.
 - **Nicht hinter eine Anmeldung stellen** (Cloudflare Access o. Ä.): `/.well-known/assetlinks.json` und, im Batch-Modus, `/ai-img/…` müssen ohne Login erreichbar sein. Alles andere schützt Inventa selbst.
 
 ## Erster Start
@@ -72,12 +80,16 @@ Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-perm
 
 Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start fragt die App nach dem Link zu deinem Inventa (z. B. `https://inventa.example.org`), Benutzername und Passwort. Den Link kannst du auch per QR-Code eines gedruckten Etiketts übernehmen. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
 
-Die App hat zwei Tabs:
+Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 
 - **Home:** Suchfeld mit Filter-Button (Bereich, Kategorie, Status, Zeitraum), darunter „Meine Orte“. Ein Ort öffnet seine Ebene mit Nummer, Tag-Status, „Gegenstände erfassen“, Unterorten und Inhalt. Die Suche dort gilt nur für diesen Ort und seine Unterorte. Über „+ Ort“ und „Unterort“ legst du Orte an und beschreibst gleich den NFC-Tag. Lange drücken verschiebt einen Ort oder Gegenstand, per Tag-Scan oder aus der Liste.
 - **Erfassen:** Tag anhalten, QR-Code scannen oder Ort aus der Liste wählen, dann fotografieren (4:3, Blitz Auto/An/Aus). Nach jedem Foto optional Notiz (Diktat über die Tastatur) und Menge, dann „Nächster Gegenstand“. Der Verlauf zeigt alles aus der laufenden Erfassung, dort kannst du nachbearbeiten und löschen. Fotos, Notizen und die offene Erfassung liegen sofort auf dem Gerät und überstehen auch einen Absturz. Funktioniert komplett offline.
 - Ein **unbekannter NFC-Tag** im Erfassen-Tab legt direkt einen neuen Ort an und beschreibt den Tag.
-- **KI-Vorschläge** bestätigst du in der Web-Oberfläche. In der App sind sie als „KI-Vorschlag“ markiert.
+- **Schnellzugriff** auf Home: **Inbox** (KI-Vorschläge prüfen, bearbeiten und bestätigen, „Alle mit hoher Sicherheit bestätigen“, „Jetzt analysieren“), **Ohne Ort** und **Entnommen**.
+- **Gegenstand:** Foto antippen öffnet die Vollbildansicht (wischen, mit zwei Fingern oder Doppeltipp zoomen, Hauptfoto festlegen, löschen). „Foto hinzufügen“ nimmt weitere Fotos mit der Kamera auf oder übernimmt sie aus der Galerie. Dazu „Entnehmen“ mit Grund, „Wieder einlagern“ und „Neu identifizieren“ mit optionalem Hinweis für die KI.
+- **Etikett drucken** im Menü eines Orts: PDF mit QR-Code, optional mit Unterorten und Startposition auf dem Bogen.
+- **Verwaltung** (Profil → Einstellungen, nur Admins): Basis-URL, KI (Modell, API-Key, Auslöser, Budget, Prompt, Kosten), Ort-Typen, Benutzer, Geräte, Backups und System mit Aktivität. Jeder kann dort sein Passwort ändern.
+- Inbox-Aktionen, „Neu identifizieren“, Etiketten und Verwaltung brauchen eine Verbindung zum Server, alles andere geht auch offline.
 - Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler), das Profil führt zu den Einstellungen.
 
 | Home | Ort | Gegenstand |
@@ -87,12 +99,18 @@ Die App hat zwei Tabs:
 | ![Erfassen-Start](screenshots/app-erfassen.png) | ![Kamera mit Notiz-Sheet](screenshots/app-kamera-notiz.png) | ![Verlauf der Erfassung](screenshots/app-verlauf.png) |
 | **Filter** | **Neuer Ort** | **Verschieben** |
 | ![Filter](screenshots/app-filter.png) | ![Neuer Ort](screenshots/app-neuer-ort.png) | ![Verschieben](screenshots/app-verschieben.png) |
+| **Inbox** | **Entnommen** | **Gegenstand entnommen** |
+| ![Inbox in der App](screenshots/app-inbox.png) | ![Entnommen](screenshots/app-entnommen.png) | ![Entnommener Gegenstand](screenshots/app-gegenstand-entnommen.png) |
+| **Ohne Ort** | **Vollbild mit Zoom** | |
+| ![Ohne Ort](screenshots/app-ohne-ort.png) | ![Vollbild](screenshots/app-vollbild-zoom.png) | |
 
 Release-Builds und die nötigen GitHub-Secrets: [docs/release-secrets.md](docs/release-secrets.md).
 
 ### Tags und Links
 
 NFC-Tags öffnen den Ort in der App, egal unter welcher Adresse dein Server läuft, auch wenn die App gerade geschlossen ist. In der App werden Tags und QR-Codes immer erkannt.
+
+Ab App-Version 0.3.0 schreibt die App hinter die URL zusätzlich einen Android-App-Record (AAR). Ohne ihn kann Android einen Tag auch an Chrome geben, weil Chrome sich ebenfalls für Web-Adressen auf NFC-Tags meldet. Ältere Tags deshalb einmal neu beschreiben (Ort öffnen → **Tag ändern**). iPhones und Handys ohne App lesen weiter nur die URL. Auf einem Android-Handy ohne Inventa schlägt Android wegen des AAR den Play Store vor.
 
 Nur für angeklickte Links (z. B. eine Tag-URL im Chat) braucht Android zusätzlich einen verifizierten App Link. Der Host muss dafür beim Build feststehen. Das ist optional, siehe [docs/app-links.md](docs/app-links.md).
 
@@ -104,11 +122,11 @@ Nur für angeklickte Links (z. B. eine Tag-URL im Chat) braucht Android zusätzl
 
 Standardmäßig setzt die App einen **Schreibschutz per Passwort** (Lesen bleibt für jedes Handy frei). Das Passwort leitet der Server aus dem App-Secret ab, die App kann geschützte Tags deshalb jederzeit neu beschreiben. Lock-Bits werden nie gesetzt, der Schutz ist umkehrbar. Hintergründe: [docs/nfc.md](docs/nfc.md).
 
-Etiketten druckst du in der Web-UI unter **Etiketten**: Orte auswählen, Bogen wählen (z. B. 70 × 37 mm oder 48,5 × 25,4 mm, auch eigene Maße und angebrochene Bögen), optional 2 Etiketten pro Ort. Beim Drucken „Tatsächliche Größe“ wählen.
+Etiketten druckst du in der Web-UI unter **Etiketten** (oder in der App über das Menü eines Orts): Orte auswählen, Bogen wählen (z. B. 70 × 37 mm oder 48,5 × 25,4 mm, auch eigene Maße und angebrochene Bögen), optional 2 Etiketten pro Ort. Beim Drucken „Tatsächliche Größe“ wählen.
 
 ## KI-Erkennung
 
-Neue Gegenstände mit Foto kommen in eine Warteschlange. Je nach Einstellung analysiert Inventa sie automatisch (nach X Minuten ohne neue Gegenstände oder ab N Stück) oder erst per Knopf in der Inbox. Die Notiz aus der App hat Vorrang vor der Bilderkennung. Kosten jeder Anfrage werden gespeichert. Ist das Monatsbudget erreicht, pausiert die Analyse sichtbar. Details: [docs/ki.md](docs/ki.md).
+Neue Gegenstände mit Foto kommen in eine Warteschlange. Je nach Einstellung analysiert Inventa sie automatisch (nach X Minuten ohne neue Gegenstände oder ab N Stück) oder erst per Knopf in der Inbox. „Jetzt analysieren“ gibt es in beiden Modi. Es nimmt auch Gegenstände ohne Namen mit, bei denen die KI aufgegeben hatte oder die hochgeladen wurden, als die KI aus war. Die Notiz aus der App hat Vorrang vor der Bilderkennung. Kosten jeder Anfrage werden gespeichert. Ist das Monatsbudget erreicht, pausiert die Analyse sichtbar. Details: [docs/ki.md](docs/ki.md).
 
 ## Backup und Wiederherstellung
 

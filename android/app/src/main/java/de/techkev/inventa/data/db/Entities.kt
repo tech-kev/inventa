@@ -62,6 +62,10 @@ data class ItemEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val createdBy: String? = null,
+    /** Taken out of its location ("Entnommen"); locationId stays the place it goes back to. */
+    val checkedOutAt: Long? = null,
+    val checkedOutBy: String? = null,
+    val checkoutReason: String = "",
 )
 
 @Entity(tableName = "photos", indices = [Index("itemId"), Index("locationId")])

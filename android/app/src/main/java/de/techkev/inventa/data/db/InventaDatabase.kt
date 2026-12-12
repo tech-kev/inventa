@@ -30,7 +30,7 @@ class Converters {
         SuggestionEntity::class, UserEntity::class, OutboxEntity::class, ItemSearchEntity::class,
         CaptureSessionEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -57,6 +57,15 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** v3: items can be taken out ("Entnehmen") with a reason. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `items` ADD COLUMN `checkedOutAt` INTEGER")
+        db.execSQL("ALTER TABLE `items` ADD COLUMN `checkedOutBy` TEXT")
+        db.execSQL("ALTER TABLE `items` ADD COLUMN `checkoutReason` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -64,6 +73,6 @@ object DatabaseModule {
     @Singleton
     fun db(@ApplicationContext context: Context): InventaDatabase =
         Room.databaseBuilder(context, InventaDatabase::class.java, "inventa.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
 }

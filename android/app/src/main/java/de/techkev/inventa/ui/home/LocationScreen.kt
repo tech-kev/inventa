@@ -75,6 +75,7 @@ import de.techkev.inventa.ui.components.plural
 import de.techkev.inventa.ui.components.shortLabel
 import de.techkev.inventa.ui.components.softShadow
 import de.techkev.inventa.ui.components.typeInk
+import de.techkev.inventa.ui.locations.LabelSheet
 import de.techkev.inventa.ui.locations.LocationEditDialog
 import de.techkev.inventa.ui.locations.LocationSheet
 import de.techkev.inventa.ui.locations.LocationSheetMode
@@ -127,6 +128,7 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
     var newChild by rememberSaveable { mutableStateOf(false) }
     var assignTag by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
+    var printLabel by rememberSaveable { mutableStateOf(false) }
     val stats = remember(tree) { locationStats(tree) }
 
     // Deleted elsewhere (sync): leave the level.
@@ -161,6 +163,8 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
                     DropdownMenuItem(text = { Text("Verschieben …", style = Type.body) },
                         leadingIcon = { Icon(Lucide.icon(Lucide.MOVE), null) },
                         onClick = { menu = false; nav.navigate(MoveRoute("location", vm.id)) })
+                    DropdownMenuItem(text = { Text("Etikett drucken", style = Type.body) },
+                        leadingIcon = { Icon(Lucide.icon(Lucide.PRINTER), null) }, onClick = { menu = false; printLabel = true })
                     DropdownMenuItem(text = { Text("Löschen", style = Type.body, color = Ink.dangerInk) },
                         leadingIcon = { Icon(Lucide.icon(Lucide.TRASH), null, tint = Ink.dangerInk) },
                         onClick = { menu = false; confirmDelete = true })
@@ -235,6 +239,7 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
         }
 
         if (edit) LocationEditDialog(l, l.parentId, onDismiss = { edit = false })
+        if (printLabel) LabelSheet(l.id, onDismiss = { printLabel = false })
         if (newChild) LocationSheet(LocationSheetMode.child(l.id), onDismiss = { newChild = false },
             onCapture = { nav.openCapture(launcher, it) })
         if (assignTag) LocationSheet(LocationSheetMode.AssignTag(l.id), onDismiss = { assignTag = false },

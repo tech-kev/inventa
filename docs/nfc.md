@@ -2,7 +2,7 @@
 
 ## Inhalt
 
-Jeder Ort hat einen zufälligen `tag_token` (128 Bit, base62). Auf dem Tag steht als einziger NDEF-Record die URI
+Jeder Ort hat einen zufälligen `tag_token` (128 Bit, base62). Auf dem Tag steht als erster NDEF-Record die URI
 
 ```
 {Basis-URL}/t/{tag_token}
@@ -10,9 +10,11 @@ Jeder Ort hat einen zufälligen `tag_token` (128 Bit, base62). Auf dem Tag steht
 
 Dieselbe URL steckt im QR-Code des Etiketts. Ohne Anmeldung verrät sie nichts: Der Browser landet beim Login, die App öffnet den Ort aus ihrem lokalen Spiegel.
 
+Seit App-Version 0.3.0 folgt als zweiter Record ein Android Application Record (`android.com:pkg`, Paket `de.techkev.inventa`). Hintergrund: Chrome meldet sich ebenfalls für `NDEF_DISCOVERED` mit http(s)-URLs. Mit nur der URL auf dem Tag konnte Android den Scan deshalb an den Browser geben statt an die App. Mit dem AAR öffnet Android immer Inventa, die App liest die URL dann aus dem Tag. Passt beides nicht auf den Tag, schreibt die App nur die URL. Andere Lesegeräte (iPhone, Handys ohne App) werten weiter nur den ersten Record aus; ein Android-Handy ohne Inventa schlägt wegen des AAR den Play Store vor.
+
 ## Unterstützte Tags
 
-NTAG213 (144 Byte), NTAG215 (504 Byte), NTAG216 (888 Byte). Die URL braucht rund 60 Byte, NTAG213 reicht also. Andere NDEF-fähige Tags beschreibt die App ohne Schreibschutz.
+NTAG213 (144 Byte), NTAG215 (504 Byte), NTAG216 (888 Byte). URL und AAR brauchen zusammen rund 90 Byte, NTAG213 reicht also. Andere NDEF-fähige Tags beschreibt die App ohne Schreibschutz.
 
 ## Schreibschutz
 

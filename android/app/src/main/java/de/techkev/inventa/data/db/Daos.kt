@@ -107,6 +107,17 @@ interface ItemDao {
     @Query("SELECT COUNT(*) FROM items WHERE status = 'ai_pending'")
     fun observePendingCount(): Flow<Int>
 
+    /** Without a location and not taken out ("Ohne Ort"). */
+    @Query("SELECT * FROM items WHERE locationId IS NULL AND checkedOutAt IS NULL ORDER BY createdAt DESC")
+    fun observeUnplaced(): Flow<List<ItemEntity>>
+
+    @Query("SELECT * FROM items WHERE checkedOutAt IS NOT NULL ORDER BY checkedOutAt DESC")
+    fun observeCheckedOut(): Flow<List<ItemEntity>>
+
+    /** AI suggestions waiting for confirmation (inbox), oldest first like the web inbox. */
+    @Query("SELECT * FROM items WHERE status = 'suggested' ORDER BY createdAt")
+    fun observeSuggested(): Flow<List<ItemEntity>>
+
     @Query("SELECT * FROM items WHERE id IN (:ids)")
     suspend fun byIds(ids: List<String>): List<ItemEntity>
 

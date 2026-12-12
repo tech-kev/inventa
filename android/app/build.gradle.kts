@@ -25,7 +25,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // App Links need the host at build time. Set INVENTA_APP_LINK_HOST (e.g. a
         // GitHub Actions variable) to your public Inventa host.
-        manifestPlaceholders["appLinkHost"] = System.getenv("INVENTA_APP_LINK_HOST") ?: "inventa.example.org"
+        manifestPlaceholders["appLinkHost"] = System.getenv("INVENTA_APP_LINK_HOST")?.takeIf { it.isNotBlank() } ?: "inventa.example.org"
     }
 
     signingConfigs {
