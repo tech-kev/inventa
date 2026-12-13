@@ -10,7 +10,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   Camera,
   CheckCircle2,
@@ -82,7 +82,7 @@ function locationMenu(loc: Location, a: LocationActions) {
 export function LocationsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const qc = useQueryClient()
+  const refresh = useRefreshInventory()
   const panel = useItemPanel()
   const [params, setParams] = useSearchParams()
   useEffect(() => {
@@ -102,9 +102,13 @@ export function LocationsPage() {
   const remove = useMutation({
     mutationFn: (loc: Location) => api.del(`/api/locations/${loc.id}`),
     onSuccess: (_, loc) => {
-      toast('Ort gelöscht, Inhalt liegt jetzt eine Ebene höher')
-      qc.invalidateQueries({ queryKey: ['locations'] })
-      qc.invalidateQueries({ queryKey: ['location'] })
+      toast('Ort im Papierkorb, Inhalt liegt jetzt eine Ebene höher', {
+        action: {
+          label: 'Rückgängig',
+          onClick: () => api.post(`/api/trash/locations/${loc.id}/restore`).then(refresh, (e) => toast.error(errorMessage(e))),
+        },
+      })
+      refresh()
       if (loc.id === id) navigate(loc.parent_id ? `/orte/${loc.parent_id}` : '/orte')
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -117,7 +121,7 @@ export function LocationsPage() {
     addChild: (loc) => setForm({ parentId: loc.id }),
     label: (loc) => navigate(`/etiketten?orte=${loc.id}`),
     remove: (loc) => {
-      if (confirm(`${locationLabel(loc)} löschen? Unterorte und Gegenstände wandern eine Ebene nach oben.`)) remove.mutate(loc)
+      if (confirm(`${locationLabel(loc)} löschen? Unterorte und Gegenstände wandern eine Ebene nach oben. Der Ort kommt in den Papierkorb.`)) remove.mutate(loc)
     },
   }
 

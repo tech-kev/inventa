@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArchiveRestore, FolderInput, MapPinOff, PackageOpen } from 'lucide-react'
 import { useState } from 'react'
-import { CheckinDialog, useCheckin } from '@/components/CheckoutDialogs'
+import { CheckinDialog, PutBackDialog } from '@/components/CheckoutDialogs'
 import { Card, PageHeader } from '@/components/kit'
 import { MoveDialog, type MoveTarget } from '@/components/MoveDialog'
 import { PhotoTile } from '@/components/PhotoTile'
@@ -22,7 +22,7 @@ const COPY: Record<Mode, { title: string; empty: string; hint: string }> = {
   },
   checked_out: {
     title: 'Entnommen',
-    hint: 'Gegenstände, die gerade nicht an ihrem Ort sind. „Einlagern“ legt sie zurück.',
+    hint: 'Gegenstände, die gerade nicht an ihrem Ort sind. „Zurücklegen“ bringt sie an ihren alten Ort.',
     empty: 'Gerade ist nichts entnommen.',
   },
 }
@@ -32,7 +32,7 @@ export function ItemListPage({ mode }: { mode: Mode }) {
   const panel = useItemPanel()
   const [moving, setMoving] = useState<MoveTarget | null>(null)
   const [checkingIn, setCheckingIn] = useState<Item | null>(null)
-  const checkin = useCheckin()
+  const [puttingBack, setPuttingBack] = useState<Item | null>(null)
   const { data: items = [], isLoading } = useQuery({
     queryKey: ['items-list', mode],
     queryFn: () => api.get<Item[]>(`/api/items?${mode === 'unplaced' ? 'unplaced=true' : 'checked_out=true'}&limit=500`),
@@ -78,8 +78,8 @@ export function ItemListPage({ mode }: { mode: Mode }) {
                 {mode === 'checked_out' ? (
                   <>
                     {it.previous_location_id && (
-                      <Button size="sm" className="rounded-full" disabled={checkin.isPending} onClick={() => checkin.mutate({ item: it })}>
-                        <ArchiveRestore /> Einlagern
+                      <Button size="sm" className="rounded-full" onClick={() => setPuttingBack(it)}>
+                        <ArchiveRestore /> Zurücklegen
                       </Button>
                     )}
                     <Button size="sm" variant="outline" className="rounded-full" onClick={() => setCheckingIn(it)}>
@@ -99,6 +99,7 @@ export function ItemListPage({ mode }: { mode: Mode }) {
       )}
       <MoveDialog target={moving} onClose={() => setMoving(null)} />
       <CheckinDialog item={checkingIn} onClose={() => setCheckingIn(null)} />
+      <PutBackDialog item={puttingBack} onClose={() => setPuttingBack(null)} />
     </div>
   )
 }

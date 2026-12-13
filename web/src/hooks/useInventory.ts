@@ -8,7 +8,7 @@ import { api, errorMessage } from '@/lib/api'
 export function useRefreshInventory() {
   const qc = useQueryClient()
   return useCallback(() => {
-    for (const key of ['item', 'item-history', 'location', 'locations', 'recent', 'search', 'inbox', 'inbox-count', 'inbox-stats', 'categories', 'counts', 'items-list']) {
+    for (const key of ['item', 'item-history', 'location', 'locations', 'recent', 'search', 'inbox', 'inbox-count', 'inbox-stats', 'categories', 'counts', 'items-list', 'trash']) {
       qc.invalidateQueries({ queryKey: [key] })
     }
   }, [qc])

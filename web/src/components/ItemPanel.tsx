@@ -50,6 +50,7 @@ const HISTORY_TEXT: Record<string, string> = {
   photo_added: 'Foto hinzugefügt',
   ai_suggested: 'KI-Vorschlag erhalten',
   deleted: 'Gelöscht',
+  restored: 'Aus dem Papierkorb geholt',
   checked_out: 'Entnommen',
   checked_in: 'Eingelagert',
 }
@@ -105,7 +106,13 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
     mutationFn: () => api.del(`/api/items/${itemId}`),
     onSuccess: () => {
       refresh()
-      toast('Gegenstand gelöscht')
+      const id = itemId
+      toast('In den Papierkorb verschoben', {
+        action: {
+          label: 'Rückgängig',
+          onClick: () => api.post(`/api/trash/items/${id}/restore`).then(refresh, (e) => toast.error(errorMessage(e))),
+        },
+      })
       onClose()
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -163,7 +170,7 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Gegenstand löschen?</AlertDialogTitle>
-                <AlertDialogDescription>„{title}“ wird mit allen Fotos gelöscht.</AlertDialogDescription>
+                <AlertDialogDescription>„{title}“ kommt mit allen Fotos in den Papierkorb und lässt sich dort wiederherstellen.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel asChild><Button variant="outline">Abbrechen</Button></AlertDialogCancel>

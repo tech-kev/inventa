@@ -41,6 +41,7 @@ export interface Settings {
   label_templates: Record<string, LabelLayout & { name: string }>
   nfc_write_protect: boolean
   backup_keep: number
+  trash_days: number
   backup_hour: number
   openrouter_api_key_masked: string | null
   openrouter_api_key_set: boolean

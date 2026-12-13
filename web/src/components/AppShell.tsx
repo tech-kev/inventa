@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CloudCheck, Inbox, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag } from 'lucide-react'
+import { CloudCheck, Inbox, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag, Trash2 } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { CommandSearch } from '@/components/CommandSearch'
 import { ItemPanel } from '@/components/ItemPanel'
@@ -22,6 +22,7 @@ const NAV: { to: string; icon: typeof Search; label: string; admin?: boolean; co
   { to: '/ohne-ort', icon: MapPinOff, label: 'Ohne Ort', count: 'unplaced' },
   { to: '/entnommen', icon: PackageOpen, label: 'Entnommen', count: 'checked_out' },
   { to: '/etiketten', icon: Tag, label: 'Etiketten' },
+  { to: '/papierkorb', icon: Trash2, label: 'Papierkorb' },
   { to: '/einstellungen', icon: Settings, label: 'Einstellungen', admin: true },
 ]
 

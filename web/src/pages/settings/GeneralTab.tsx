@@ -6,6 +6,7 @@ export function GeneralTab({ settings }: { settings: Settings }) {
   const address = useSettingsForm(settings, ['base_url'])
   const links = useSettingsForm(settings, ['app_package_name', 'app_cert_fingerprints'])
   const uploads = useSettingsForm(settings, ['max_upload_mb'])
+  const trash = useSettingsForm(settings, ['trash_days'])
   // Fingerprints are edited as text, one per line.
   const [fps, setFps] = useState(settings.app_cert_fingerprints.join('\n'))
   const parseFps = (text: string) => text.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
@@ -42,6 +43,11 @@ export function GeneralTab({ settings }: { settings: Settings }) {
       <Section title="Uploads" dirty={uploads.dirty} saving={uploads.saving} onSave={() => uploads.save()}>
         <Field label="Maximale Bildgröße (MB)" hint="Größere Uploads lehnt der Server ab. Im Reverse-Proxy (z. B. Nginx Proxy Manager: client_max_body_size) mindestens genauso hoch einstellen." className="max-w-xs">
           <input className="field-input" type="number" min={1} max={500} value={uploads.values.max_upload_mb} onChange={(e) => uploads.set('max_upload_mb', Number(e.target.value))} />
+        </Field>
+      </Section>
+      <Section title="Papierkorb" dirty={trash.dirty} saving={trash.saving} onSave={() => trash.save()}>
+        <Field label="Endgültig löschen nach (Tagen)" hint="Gelöschte Gegenstände und Orte liegen so lange im Papierkorb und lassen sich wiederherstellen. Danach werden sie samt Fotos endgültig entfernt." className="max-w-xs">
+          <input className="field-input" type="number" min={1} max={365} value={trash.values.trash_days} onChange={(e) => trash.set('trash_days', Number(e.target.value))} />
         </Field>
       </Section>
     </>

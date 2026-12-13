@@ -14,6 +14,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { SearchPage } from '@/pages/SearchPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SetupPage } from '@/pages/SetupPage'
+import { TrashPage } from '@/pages/TrashPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -80,6 +81,7 @@ export default function App() {
                 <Route path="ohne-ort" element={<ItemListPage key="unplaced" mode="unplaced" />} />
                 <Route path="entnommen" element={<ItemListPage key="checked_out" mode="checked_out" />} />
                 <Route path="etiketten" element={<LabelsPage />} />
+                <Route path="papierkorb" element={<TrashPage />} />
                 <Route path="einstellungen" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

@@ -2,6 +2,16 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { LocationPicker } from '@/components/LocationPicker'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useRefreshInventory } from '@/hooks/useInventory'
@@ -117,4 +127,27 @@ export function useCheckin() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+}
+
+/** Asks before putting a taken-out item back where it was ("Zurücklegen"). */
+export function PutBackDialog({ item, onClose }: { item: Item | null; onClose: () => void }) {
+  const checkin = useCheckin()
+  return (
+    <AlertDialog open={!!item} onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Zurücklegen?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {item && `„${itemTitle(item)}“ kommt zurück nach ${pathLabel(item.previous_path)}.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild><Button variant="outline">Abbrechen</Button></AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button onClick={() => item && checkin.mutate({ item })}>Zurücklegen</Button>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
 }
