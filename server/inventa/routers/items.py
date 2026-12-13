@@ -73,10 +73,11 @@ def _with_path(db: Session, items: list[Item]) -> list[dict]:
     cache: dict[str, list] = {}
     for d in out:
         d["checked_out_by_name"] = names.get(d["checked_out_by"]) if d["checked_out_by"] else None
-        lid = d["location_id"]
-        if lid and lid not in cache:
-            cache[lid] = path_out(db, db.get(Location, lid))
-        d["path"] = cache.get(lid, [])
+        for key, lid in (("path", d["location_id"]), ("previous_path", d["previous_location_id"])):
+            if lid and lid not in cache:
+                loc = db.get(Location, lid)
+                cache[lid] = path_out(db, loc) if loc is not None and loc.deleted_at is None else []
+            d[key] = cache.get(lid, [])
     return out
 
 
@@ -167,7 +168,7 @@ class CheckoutIn(BaseModel):
 
 
 class CheckinIn(BaseModel):
-    # Omitted: back to the old location. Given (also null = without location): put it there.
+    # Omitted: back to the previous location. Given (also null = without location): put it there.
     location_id: str | None = None
 
 

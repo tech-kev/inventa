@@ -156,7 +156,9 @@ class Item(SyncMixin, Base):
     ai_attempts: Mapped[int] = mapped_column(default=0)
     # Correction from the web UI for the next analysis ("Neu analysieren"); not synced.
     ai_hint: Mapped[str] = mapped_column(Text, default="", server_default="")
-    # Taken out of its location ("Entnehmen"). location_id stays, so the item can go back.
+    # Taken out of its location ("Entnehmen"): location_id is cleared, the old one is
+    # kept in previous_location_id so the item can go back there.
+    previous_location_id: Mapped[str | None] = mapped_column(String(36))
     checked_out_at: Mapped[datetime | None] = mapped_column(default=None, index=True)
     checked_out_by: Mapped[str | None] = mapped_column(String(36))
     checkout_reason: Mapped[str] = mapped_column(Text, default="", server_default="")

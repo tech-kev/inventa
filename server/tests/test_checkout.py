@@ -13,14 +13,18 @@ def test_checkout_and_checkin_to_old_location(client):
     assert r.status_code == 200
     out = r.json()
     assert out["checked_out_at"] and out["checkout_reason"] == "Ausgeliehen an Nachbar"
-    assert out["checked_out_by_name"] == "Admin" and out["location_id"] == box["id"]
+    assert out["checked_out_by_name"] == "Admin"
+    # Taken out = no longer in the box, but it remembers where it was.
+    assert out["location_id"] is None and out["previous_location_id"] == box["id"]
+    assert out["path"] == [] and out["previous_path"][0]["name"] == "Werkzeugkiste"
     listed = client.get("/api/items", params={"checked_out": True}).json()
     assert [i["id"] for i in listed] == [item["id"]]
-    assert listed[0]["path"][0]["name"] == "Werkzeugkiste"
+    assert client.get("/api/items", params={"location_id": box["id"]}).json() == []
     assert client.get("/api/counts").json() == {"inbox": 0, "unplaced": 0, "checked_out": 1}
 
     back = client.post(f"/api/items/{item['id']}/checkin", json={}).json()
     assert back["checked_out_at"] is None and back["checkout_reason"] == "" and back["location_id"] == box["id"]
+    assert back["previous_location_id"] is None
     assert client.get("/api/items", params={"checked_out": True}).json() == []
     actions = [h["action"] for h in client.get(f"/api/items/{item['id']}/history").json()]
     assert actions[:2] == ["checked_in", "checked_out"]
@@ -54,9 +58,11 @@ def test_checkout_via_sync_roundtrip(device, client):  # noqa: F811
     item_id = str(uuid.uuid4())
     created = device.post("/api/sync/push", json={"ops": [op("item", item_id, {"name": "Bohrer", "location_id": loc["id"]})]})
     seq = created.json()["results"][0]["seq"]
-    r = device.post("/api/sync/push", json={"ops": [op("item", item_id, {"checked_out_at": now(), "checkout_reason": "Baustelle"},
-                                                       base_seq=seq)]}).json()["results"][0]
+    # The app clears location_id itself; the server must still remember the box.
+    r = device.post("/api/sync/push", json={"ops": [op("item", item_id, {"checked_out_at": now(), "checkout_reason": "Baustelle",
+                                                                         "location_id": None}, base_seq=seq)]}).json()["results"][0]
     assert r["status"] == "applied" and r["data"]["checkout_reason"] == "Baustelle" and r["data"]["checked_out_at"]
+    assert r["data"]["location_id"] is None and r["data"]["previous_location_id"] == loc["id"]
     other = make_loc(client, "Schrank")
     r = device.post("/api/sync/push", json={"ops": [op("item", item_id, {"checked_out_at": None, "checkout_reason": "",
                                                                          "location_id": other["id"]}, base_seq=r["seq"])]})
@@ -64,3 +70,33 @@ def test_checkout_via_sync_roundtrip(device, client):  # noqa: F811
     assert data["checked_out_at"] is None and data["location_id"] == other["id"]
     actions = [h["action"] for h in client.get(f"/api/items/{item_id}/history").json()]
     assert "checked_out" in actions and "checked_in" in actions
+
+
+def test_checkin_via_sync_without_location_goes_back(device, client):  # noqa: F811
+    loc = make_loc(client, "Kabelbox")
+    item = client.post("/api/items", json={"location_id": loc["id"], "name": "Zollstock"}).json()
+    out = client.post(f"/api/items/{item['id']}/checkout", json={"reason": "In Benutzung"}).json()
+    r = device.post("/api/sync/push", json={"ops": [op("item", item["id"], {"checked_out_at": None, "checkout_reason": "",
+                                                                             "location_id": None}, base_seq=out["seq"])]})
+    data = r.json()["results"][0]["data"]
+    assert data["checked_out_at"] is None and data["location_id"] == loc["id"] and data["previous_location_id"] is None
+
+
+def test_moving_a_taken_out_item_puts_it_back(client):
+    a = make_loc(client, "A")
+    b = make_loc(client, "B")
+    item = client.post("/api/items", json={"location_id": a["id"], "name": "Hammer"}).json()
+    client.post(f"/api/items/{item['id']}/checkout", json={})
+    client.post("/api/move", json={"item_ids": [item["id"]], "location_ids": [], "target_id": b["id"]})
+    moved = client.get(f"/api/items/{item['id']}").json()
+    assert moved["checked_out_at"] is None and moved["location_id"] == b["id"] and moved["previous_location_id"] is None
+
+
+def test_deleted_previous_location_falls_back_to_parent(client):
+    shelf = make_loc(client, "Regal")
+    box = client.post("/api/locations", json={"name": "Box", "parent_id": shelf["id"]}).json()
+    item = client.post("/api/items", json={"location_id": box["id"], "name": "Kabel"}).json()
+    client.post(f"/api/items/{item['id']}/checkout", json={})
+    assert client.delete(f"/api/locations/{box['id']}").status_code == 200
+    assert client.get(f"/api/items/{item['id']}").json()["previous_location_id"] == shelf["id"]
+    assert client.post(f"/api/items/{item['id']}/checkin", json={}).json()["location_id"] == shelf["id"]

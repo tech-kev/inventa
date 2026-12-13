@@ -216,6 +216,10 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
         checkout = "checked_out_at" in data
         out_at = _parse_time(data.pop("checked_out_at", None))
         reason = data.pop("checkout_reason", None)
+        target = None
+        if checkout and obj is not None:
+            # The server moves the item out of / back into its location itself.
+            target = data.pop("location_id", None)
         if obj is None:
             obj = inv.create_item(db, uid, {**data, "id": op.id})
         else:
@@ -223,8 +227,10 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
         if checkout and out_at is not None:
             inv.checkout_item(db, uid, obj, reason if reason is not None else obj.checkout_reason, at=out_at)
         elif checkout and obj.checked_out_at is not None:
-            # Back in: location_id in the same op says where to (already applied above).
-            inv.checkin_item(db, uid, obj)
+            # Back in: location_id in the same op says where to; none = where it was before.
+            inv.checkin_item(db, uid, obj, target, move=target is not None)
+        elif checkout and out_at is None and target is not None and target != obj.location_id:
+            inv.move_item(db, uid, obj, target)  # already back in on the server: still honour the place
         if obj.deleted_at is not None:
             obj.deleted_at = None
         return obj

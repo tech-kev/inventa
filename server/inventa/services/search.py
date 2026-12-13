@@ -27,7 +27,9 @@ CREATE_FTS_SQL = (
 
 
 def _row_for(db: Session, item: Item) -> dict:
-    loc = db.get(Location, item.location_id) if item.location_id else None
+    # Taken-out items stay findable by the place they came from.
+    loc_id = item.location_id or item.previous_location_id
+    loc = db.get(Location, loc_id) if loc_id else None
     return {
         "item_id": item.id,
         "name": item.name or "",
@@ -44,7 +46,7 @@ def reindex(db: Session, item_ids: set[str], location_ids: set[str]) -> None:
     ids = set(item_ids)
     if location_ids:
         subtree = loc_svc.descendant_ids(db, set(location_ids), include_deleted=True)
-        ids |= set(db.scalars(select(Item.id).where(Item.location_id.in_(subtree))))
+        ids |= set(db.scalars(select(Item.id).where(Item.location_id.in_(subtree) | Item.previous_location_id.in_(subtree))))
     for item_id in ids:
         db.execute(text("DELETE FROM items_fts WHERE item_id = :id"), {"id": item_id})
         item = db.get(Item, item_id)

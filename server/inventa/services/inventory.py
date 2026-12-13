@@ -113,6 +113,9 @@ def delete_location(db: Session, user_id: str, loc: Location) -> None:
     for item in db.scalars(select(Item).where(Item.location_id == loc.id, Item.deleted_at.is_(None))):
         item.location_id = loc.parent_id
         item.updated_by = user_id
+    for item in db.scalars(select(Item).where(Item.previous_location_id == loc.id, Item.deleted_at.is_(None))):
+        item.previous_location_id = loc.parent_id
+        item.updated_by = user_id
     loc.deleted_at = now
     loc.updated_by = user_id
     loc.nfc_uid = None
@@ -212,6 +215,10 @@ def update_item(db: Session, user_id: str, item: Item, data: dict) -> Item:
 
 
 def move_item(db: Session, user_id: str, item: Item, location_id: str | None) -> None:
+    if item.checked_out_at is not None and location_id:
+        # Moving a taken-out item somewhere puts it back there.
+        checkin_item(db, user_id, item, location_id, move=True)
+        return
     target = get_location(db, location_id) if location_id else None
     old = item.location_id
     item.location_id = location_id
@@ -224,18 +231,20 @@ def move_item(db: Session, user_id: str, item: Item, location_id: str | None) ->
 
 
 def checkout_item(db: Session, user_id: str, item: Item, reason: str = "", at=None) -> None:
-    """Take an item out of its location. The location stays as the place it goes back to."""
+    """Take an item out of its location. It leaves the location; the old one is remembered."""
     reason = " ".join((reason or "").split())[:300]
     if item.checked_out_at is not None:
         if reason != item.checkout_reason:
             item.checkout_reason = reason
             item.updated_by = user_id
         return
+    loc = db.get(Location, item.location_id) if item.location_id else None
     item.checked_out_at = at or utcnow()
     item.checked_out_by = user_id
     item.checkout_reason = reason
+    item.previous_location_id = item.location_id
+    item.location_id = None
     item.updated_by = user_id
-    loc = db.get(Location, item.location_id) if item.location_id else None
     activity.log(db, user_id, "checked_out", "item", item.id,
                  f"{item.name or 'Gegenstand'}{f': {reason}' if reason else ''}",
                  {"reason": reason or None, "location": loc_svc.label(loc) if loc else None})
@@ -243,21 +252,25 @@ def checkout_item(db: Session, user_id: str, item: Item, reason: str = "", at=No
 
 def checkin_item(db: Session, user_id: str, item: Item, location_id: str | None = None,
                  move: bool = False) -> None:
-    """Put an item back: into its old location, or into `location_id` when `move` is set."""
+    """Put an item back: into its previous location, or into `location_id` when `move` is set."""
     if item.checked_out_at is None:
         if move and location_id != item.location_id:
             move_item(db, user_id, item, location_id)
         return
-    target = get_location(db, location_id) if move and location_id else None
     if move:
-        item.location_id = target.id if target else None
+        target = get_location(db, location_id) if location_id else None
+    else:
+        target = db.get(Location, item.previous_location_id) if item.previous_location_id else None
+        if target is not None and target.deleted_at is not None:
+            target = None
+    item.location_id = target.id if target else None
+    item.previous_location_id = None
     item.checked_out_at = None
     item.checked_out_by = None
     item.checkout_reason = ""
     item.updated_by = user_id
-    loc = target if move else (db.get(Location, item.location_id) if item.location_id else None)
     activity.log(db, user_id, "checked_in", "item", item.id,
-                 f"{item.name or 'Gegenstand'} → {loc_svc.label(loc) if loc else 'ohne Ort'}",
+                 f"{item.name or 'Gegenstand'} → {loc_svc.label(target) if target else 'ohne Ort'}",
                  {"to": item.location_id})
 
 
