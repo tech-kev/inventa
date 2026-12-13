@@ -34,6 +34,7 @@ _INT = {
     "ai_max_attempts": (1, 10),
     "backup_keep": (1, 365),
     "backup_hour": (0, 23),
+    "trash_days": (1, 365),
 }
 _FLOAT = {"ai_monthly_budget_usd": (0, 10000), "ai_confirm_threshold": (0, 1)}
 _BOOL = {"ai_enabled", "ai_batch_enabled", "nfc_write_protect"}

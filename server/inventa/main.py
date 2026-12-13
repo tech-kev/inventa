@@ -14,7 +14,7 @@ from . import auth, config, events, migrate, security  # noqa: F401 - events reg
 from . import settings_store as st
 from .db import WriteSession, init_engine
 from .models import LocationType
-from .routers import admin, ai, auth_routes, backups, items, labels, locations, photos, sync, tags
+from .routers import admin, ai, auth_routes, backups, items, labels, locations, photos, sync, tags, trash
 from .worker import scheduler
 
 log = logging.getLogger("inventa")
@@ -69,13 +69,22 @@ def housekeeping() -> None:
         from .models import AiImageToken
 
         db.query(AiImageToken).filter(AiImageToken.expires_at < utcnow() - timedelta(days=7)).delete()
-        # Files of photos deleted more than 30 days ago (rows stay as sync tombstones).
-        from .models import Photo
+        # Trash: items and locations deleted longer ago than the retention period go for good.
+        from .services import trash
+
+        trash.purge_expired(db)
+        # Files of photos deleted more than 30 days ago (rows stay as sync tombstones). Photos of
+        # items in the trash stay until the item is purged, so a restore brings them back.
+        from sqlalchemy import or_
+
+        from .models import Item, Photo
         from .services import images
 
         cutoff = utcnow() - timedelta(days=30)
+        in_trash = db.query(Item.id).filter(Item.deleted_at.is_not(None))
         for photo in db.query(Photo).filter(Photo.deleted_at.is_not(None), Photo.deleted_at < cutoff,
-                                            Photo.original_path.is_not(None)):
+                                            Photo.original_path.is_not(None),
+                                            or_(Photo.item_id.is_(None), Photo.item_id.not_in(in_trash))):
             images.delete_files(photo.original_path, photo.thumb_path, photo.ai_path)
             photo.original_path = photo.thumb_path = photo.ai_path = None
         db.commit()
@@ -133,7 +142,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": config.VERSION}
 
-    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync, ai):
+    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync, ai, trash):
         app.include_router(r.router)
     app.include_router(ai.public)
 

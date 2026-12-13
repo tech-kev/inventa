@@ -78,6 +78,8 @@ DEFAULTS: dict[str, Any] = {
     # Backup
     "backup_keep": 14,
     "backup_hour": 3,
+    # Trash: days until deleted items and locations are removed for good
+    "trash_days": 30,
 }
 
 # Keys whose values are encrypted at rest and never returned in clear text.

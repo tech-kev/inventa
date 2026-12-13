@@ -107,19 +107,24 @@ def move_location(db: Session, user_id: str, loc: Location, parent_id: str | Non
 def delete_location(db: Session, user_id: str, loc: Location) -> None:
     """Soft delete. Contents move up to the parent so nothing gets lost."""
     now = utcnow()
+    # What moved up is remembered in the log, so restoring from the trash can put it back.
+    moved: dict[str, list[str]] = {"locations": [], "items": [], "previous": []}
     for child in db.scalars(select(Location).where(Location.parent_id == loc.id, Location.deleted_at.is_(None))):
         child.parent_id = loc.parent_id
         child.updated_by = user_id
+        moved["locations"].append(child.id)
     for item in db.scalars(select(Item).where(Item.location_id == loc.id, Item.deleted_at.is_(None))):
         item.location_id = loc.parent_id
         item.updated_by = user_id
+        moved["items"].append(item.id)
     for item in db.scalars(select(Item).where(Item.previous_location_id == loc.id, Item.deleted_at.is_(None))):
         item.previous_location_id = loc.parent_id
         item.updated_by = user_id
+        moved["previous"].append(item.id)
     loc.deleted_at = now
     loc.updated_by = user_id
     loc.nfc_uid = None
-    activity.log(db, user_id, "deleted", "location", loc.id, loc_svc.label(loc))
+    activity.log(db, user_id, "deleted", "location", loc.id, loc_svc.label(loc), {"parent": loc.parent_id, **moved})
 
 
 def set_tags(db: Session, item: Item, names: list[str]) -> None:
