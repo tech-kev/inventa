@@ -64,6 +64,8 @@ def inbox_stats(_: auth.Principal = Depends(auth.current), db: Session = Depends
         # Unnamed items outside the queue; "Jetzt analysieren" takes them along.
         "stalled": stalled,
         "analyzable": pending + stalled,
+        # "Jetzt analysieren" was pressed or a run is in progress: clients show that instead of the button.
+        "running": pipeline.is_running(),
         "estimated_cost_usd": pipeline.estimate_cost(db, pending + stalled),
         "trigger": st.get(db, "ai_trigger"),
         "paused": s.paused,

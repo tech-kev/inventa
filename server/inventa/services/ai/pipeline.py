@@ -150,6 +150,11 @@ def request_manual_run(item_ids: set[str] | None = None) -> None:
     _manual_requested.set()
 
 
+def is_running() -> bool:
+    """A manual run is waiting for the scheduler or a run is in progress."""
+    return _manual_requested.is_set() or _run_lock.locked()
+
+
 def _take_manual_request() -> tuple[bool, set[str] | None]:
     """(requested, only these ids or None for all)."""
     global _manual_all

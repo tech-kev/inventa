@@ -312,7 +312,10 @@ def test_analyze_now_takes_stalled_unnamed_items_along(ai_client, jpeg):
     stats = ai_client.get("/api/inbox/stats").json()
     assert stats["pending"] == 0 and stats["stalled"] == 2 and stats["analyzable"] == 2
     ai_client.fake.behaviour = "ok"
+    assert not stats["running"]
     r = ai_client.post("/api/inbox/analyze").json()
     assert r["queued"] == 2
+    assert ai_client.get("/api/inbox/stats").json()["running"]  # until the worker has picked it up
     assert pipeline.run_once()["suggested"] == 2
+    assert not ai_client.get("/api/inbox/stats").json()["running"]
     assert ai_client.get(f"/api/items/{named}").json()["status"] == "new"  # named by hand, left alone
