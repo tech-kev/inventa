@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -115,8 +116,10 @@ val LocalNav = staticCompositionLocalOf<NavHostController?> { null }
 fun isTopScreen(): Boolean {
     val nav = LocalNav.current ?: return true
     val entry = LocalLifecycleOwner.current as? NavBackStackEntry ?: return true
-    val top by nav.currentBackStackEntryAsState()
-    return top == null || top?.id == entry.id
+    // Start with the real top entry: a screen composed for a predictive back preview must not
+    // count as top for even one frame, or its sheet window opens and cancels the gesture.
+    val top by nav.currentBackStackEntryFlow.collectAsState(nav.currentBackStackEntry)
+    return top?.id == entry.id
 }
 
 // --- motion -------------------------------------------------------------------------
