@@ -57,6 +57,21 @@ interface InventaApi {
     @POST("api/items/{id}/reanalyze")
     suspend fun reanalyze(@Path("id") id: String, @Body body: ReanalyzeRequest): ResponseBody
 
+    // --- trash ------------------------------------------------------------------
+
+    @GET("api/trash")
+    suspend fun trash(): TrashList
+
+    /** `kind`: "items" or "locations". */
+    @POST("api/trash/{kind}/{id}/restore")
+    suspend fun restoreFromTrash(@Path("kind") kind: String, @Path("id") id: String): ResponseBody
+
+    @DELETE("api/trash/{kind}/{id}")
+    suspend fun purgeFromTrash(@Path("kind") kind: String, @Path("id") id: String): ResponseBody
+
+    @DELETE("api/trash")
+    suspend fun emptyTrash(): ResponseBody
+
     @POST("api/auth/password")
     suspend fun changePassword(@Body body: PasswordChange): ResponseBody
 

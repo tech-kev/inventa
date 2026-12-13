@@ -35,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.BuildConfig
@@ -43,6 +44,7 @@ import de.techkev.inventa.data.api.PasswordChange
 import de.techkev.inventa.data.api.apiError
 import de.techkev.inventa.ui.AdminRoute
 import de.techkev.inventa.ui.LocalAppVm
+import de.techkev.inventa.ui.TrashRoute
 import de.techkev.inventa.ui.admin.NavRow
 import de.techkev.inventa.ui.components.Lucide
 import androidx.compose.foundation.clickable
@@ -106,7 +108,7 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
 
     Scaffold(topBar = {
         TopAppBar(title = { Text("Einstellungen") }, navigationIcon = {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
+            IconButton(onClick = dropUnlessResumed { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück") }
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
@@ -114,8 +116,9 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
                 supportingContent = { Text(if (session.role == "admin") "Administrator" else "Mitglied") })
             ListItem(headlineContent = { Text("Server") }, supportingContent = { Text(session.serverUrl) })
             ListItem(headlineContent = { Text("Passwort ändern") }, modifier = Modifier.clickable { changingPassword = true })
-            if (session.role == "admin") Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                NavRow("Verwaltung", "Server-Einstellungen, KI, Benutzer, Ort-Typen, Backups", Lucide.SETTINGS) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NavRow("Papierkorb", "Gelöschte Gegenstände und Orte wiederherstellen", Lucide.TRASH) { nav.navigate(TrashRoute) }
+                if (session.role == "admin") NavRow("Verwaltung", "Server-Einstellungen, KI, Benutzer, Ort-Typen, Backups", Lucide.SETTINGS) {
                     nav.navigate(AdminRoute())
                 }
             }

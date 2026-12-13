@@ -483,6 +483,7 @@ private fun QrStage(vm: CaptureViewModel) {
 
 @Composable
 private fun CaptureDone(vm: CaptureViewModel, onToLocation: (String?) -> Unit) {
+    BackHandler { vm.leaveDone() }
     val items by vm.items.collectAsStateWithLifecycle()
     val location by vm.location.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 16.dp),

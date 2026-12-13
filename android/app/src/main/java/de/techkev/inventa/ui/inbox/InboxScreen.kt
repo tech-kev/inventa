@@ -283,7 +283,7 @@ fun InboxScreen(nav: NavHostController, vm: InboxViewModel = hiltViewModel()) {
             entry = current,
             threshold = threshold,
             onDismiss = { reviewId = null },
-            onOpenPhoto = { nav.navigate(PhotoViewerRoute(current.item.id)) },
+            onOpenPhoto = { nav.navigate(PhotoViewerRoute(current.item.id)) { launchSingleTop = true } },
             onConfirm = { edited ->
                 vm.confirm(edited)
                 appVm.message("Bestätigt: ${edited.name.ifBlank { "Gegenstand" }}")

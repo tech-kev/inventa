@@ -1,12 +1,29 @@
 package de.techkev.inventa.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,9 +66,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -72,6 +93,7 @@ import de.techkev.inventa.ui.items.ItemScreen
 import de.techkev.inventa.ui.login.LoginScreen
 import de.techkev.inventa.ui.move.MoveScreen
 import de.techkev.inventa.ui.settings.SettingsScreen
+import de.techkev.inventa.ui.trash.TrashScreen
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.ts
 
@@ -80,6 +102,67 @@ val LocalSnackbar = compositionLocalOf { SnackbarHostState() }
 
 /** Set by full-screen phases (camera, history) to hide the bottom navigation. */
 val LocalImmersive = compositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
+
+val LocalNav = staticCompositionLocalOf<NavHostController?> { null }
+
+/**
+ * True while the calling screen is the top of the back stack. Sheets and other
+ * extra windows of a screen use it to step aside while a screen opened from
+ * them (photo viewer, move) is on top: a window left open there would swallow
+ * the system back gesture meant for that screen.
+ */
+@Composable
+fun isTopScreen(): Boolean {
+    val nav = LocalNav.current ?: return true
+    val entry = LocalLifecycleOwner.current as? NavBackStackEntry ?: return true
+    val top by nav.currentBackStackEntryAsState()
+    return top == null || top?.id == entry.id
+}
+
+// --- motion -------------------------------------------------------------------------
+// Forward: the new screen slides in from the right over the old one, which drifts a
+// little to the left (like Android's own activity transition). Back (button or the
+// predictive back gesture, which scrubs through the same transition): the top screen
+// shrinks into a card and fades, the one below slides back in. Tabs fade through.
+
+private const val NAV_MS = 320
+private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+private fun <T> navTween(ms: Int = NAV_MS, delay: Int = 0) = tween<T>(ms, delay, Emphasized)
+
+private val pushIn = slideInHorizontally(navTween()) { it / 4 } + fadeIn(navTween(NAV_MS / 2))
+private val pushOut = slideOutHorizontally(navTween()) { -it / 10 } + fadeOut(navTween(), targetAlpha = 0.6f)
+private val popIn = slideInHorizontally(navTween()) { -it / 10 } + fadeIn(navTween(), initialAlpha = 0.6f)
+private val popOut = scaleOut(navTween(), targetScale = 0.9f) + slideOutHorizontally(navTween()) { it / 12 } +
+    fadeOut(navTween(NAV_MS / 2, delay = NAV_MS / 2))
+private val tabIn = fadeIn(tween(210, 90, LinearOutSlowInEasing)) + scaleIn(tween(210, 90, LinearOutSlowInEasing), initialScale = 0.96f)
+private val tabOut = fadeOut(tween(90, easing = FastOutLinearInEasing))
+
+/** Entry the last bottom-navigation tab switch led to; that change fades instead of sliding. */
+internal object TabMotion {
+    var entryId: String? = null
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() = targetState.id == TabMotion.entryId
+
+/** Height kept free for the bottom bar below normal screens. */
+private val LocalBarSpace = compositionLocalOf { 0.dp }
+
+/**
+ * Every screen gets an opaque background (screens overlap while they move) and,
+ * on its way out, rounded corners so it shrinks like a card. Normal screens keep
+ * the space of the bottom bar free, full-screen ones go under it.
+ */
+private inline fun <reified T : Any> NavGraphBuilder.screen(
+    fullScreen: Boolean = false,
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) = composable<T> { entry ->
+    val leaving = transition.targetState == EnterExitState.PostExit
+    Box(
+        Modifier.fillMaxSize().clip(if (leaving) RoundedCornerShape(28.dp) else RectangleShape).background(Ink.bg)
+            .padding(bottom = if (fullScreen) 0.dp else LocalBarSpace.current),
+    ) { content(entry) }
+}
 
 /** Sync cloud + profile avatar; top right on the main screens. */
 @Composable
@@ -90,7 +173,7 @@ fun TopBarActions(nav: NavHostController) {
     val session by vm.session.collectAsStateWithLifecycle()
     SyncIndicator(state, pending, vm::syncNow)
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { nav.navigate(SettingsRoute) }
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { nav.navigate(SettingsRoute) { launchSingleTop = true } }
             .semantics { contentDescription = "Profil und Einstellungen" },
         contentAlignment = Alignment.Center,
     ) {
@@ -133,101 +216,117 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
             return@CompositionLocalProvider
         }
         val nav = rememberNavController()
-        LaunchedEffect(Unit) {
-            vm.events.collect { e ->
-                when (e) {
-                    is AppEvent.OpenLocation -> nav.openLocationInHome(e.id)
-                    is AppEvent.Message -> snackbar.showSnackbar(e.text)
-                }
+        CompositionLocalProvider(LocalNav provides nav) { MainScaffold(vm, nav, snackbar, immersive) }
+    }
+}
+
+@Composable
+private fun MainScaffold(vm: AppViewModel, nav: NavHostController, snackbar: SnackbarHostState, immersive: MutableState<Boolean>) {
+    LaunchedEffect(Unit) {
+        vm.events.collect { e ->
+            when (e) {
+                is AppEvent.OpenLocation -> nav.openLocationInHome(e.id)
+                is AppEvent.Message -> snackbar.showSnackbar(e.text)
             }
         }
-        val backStack by nav.currentBackStackEntryAsState()
-        val dest = backStack?.destination
-        val stack by nav.currentBackStack.collectAsStateWithLifecycle()
-        val currentTab = tabOf(stack)
-        val counts by vm.navCounts.collectAsStateWithLifecycle()
-        val fullScreen = dest?.hasRoute<MoveRoute>() == true || dest?.hasRoute<PhotoViewerRoute>() == true ||
-            dest?.hasRoute<AddPhotosRoute>() == true
-        val showNav = !immersive.value && !fullScreen
+    }
+    val backStack by nav.currentBackStackEntryAsState()
+    val dest = backStack?.destination
+    val stack by nav.currentBackStack.collectAsStateWithLifecycle()
+    val currentTab = tabOf(stack)
+    val counts by vm.navCounts.collectAsStateWithLifecycle()
+    val fullScreen = dest?.hasRoute<MoveRoute>() == true || dest?.hasRoute<PhotoViewerRoute>() == true ||
+        dest?.hasRoute<AddPhotosRoute>() == true
+    val showNav = !immersive.value && !fullScreen
 
-        Scaffold(
-            containerColor = Ink.bg,
-            // Screens handle status/navigation bar insets themselves; only the bottom bar pads the content.
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = {
-                // Full-screen phases: above the camera controls, like the prototype's toast.
-                SnackbarHost(snackbar, modifier = if (showNav) Modifier else Modifier.navigationBarsPadding()
-                    .padding(bottom = if (immersive.value) 168.dp else 0.dp)) { data ->
-                    Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = Color(0xFF12181C), contentColor = Color.White,
-                        actionColor = Color(0xFF67E8F9))
-                }
-            },
-            bottomBar = {
-                if (showNav) {
-                    val border = Ink.navBorder
-                    NavigationBar(
-                        containerColor = Ink.card,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
-                    ) {
-                        for (tab in TABS) {
-                            val selected = tab == currentTab
-                            val count = tab.count(counts)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    // Re-selecting a tab goes back to its top level.
-                                    if (selected) nav.popBackStack(tab.route, inclusive = false)
-                                    else nav.switchTab(tab.route)
-                                },
-                                label = {
-                                    Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500), maxLines = 1,
-                                        softWrap = false)
-                                },
-                                icon = {
-                                    BadgedBox(badge = {
-                                        if (count > 0) {
-                                            val (bg, fg) = when (tab.route) {
-                                                InboxRoute -> Ink.accent to Color.White
-                                                CheckedOutRoute -> Ink.warnBg to Ink.warnInk
-                                                else -> Ink.chip to Ink.onChip
-                                            }
-                                            Badge(containerColor = bg, contentColor = fg) { Text(if (count > 99) "99+" else "$count") }
+    Scaffold(
+        containerColor = Ink.bg,
+        // Screens handle status/navigation bar insets themselves; only the bottom bar pads the content.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            // Full-screen phases: above the camera controls, like the prototype's toast.
+            SnackbarHost(snackbar, modifier = if (showNav) Modifier else Modifier.navigationBarsPadding()
+                .padding(bottom = if (immersive.value) 168.dp else 0.dp)) { data ->
+                Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = Color(0xFF12181C), contentColor = Color.White,
+                    actionColor = Color(0xFF67E8F9))
+            }
+        },
+        bottomBar = {
+            // Slides instead of popping in and out; the screens keep their size meanwhile (see `screen`).
+            AnimatedVisibility(showNav, enter = slideInVertically(navTween()) { it }, exit = slideOutVertically(navTween()) { it }) {
+                val border = Ink.navBorder
+                NavigationBar(
+                    containerColor = Ink.card,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+                ) {
+                    for (tab in TABS) {
+                        val selected = tab == currentTab
+                        val count = tab.count(counts)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                // Re-selecting a tab goes back to its top level.
+                                if (selected) nav.popBackStack(tab.route, inclusive = false)
+                                else nav.switchTab(tab.route)
+                            },
+                            label = {
+                                Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500), maxLines = 1,
+                                    softWrap = false)
+                            },
+                            icon = {
+                                BadgedBox(badge = {
+                                    if (count > 0) {
+                                        val (bg, fg) = when (tab.route) {
+                                            InboxRoute -> Ink.accent to Color.White
+                                            CheckedOutRoute -> Ink.warnBg to Ink.warnInk
+                                            else -> Ink.chip to Ink.onChip
                                         }
-                                    }) {
-                                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                        Badge(containerColor = bg, contentColor = fg) { Text(if (count > 99) "99+" else "$count") }
                                     }
-                                },
-                                modifier = Modifier.semantics {
-                                    if (count > 0) stateDescription = "$count"
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Ink.onTonal, unselectedIconColor = Ink.ink2,
-                                    selectedTextColor = Ink.ink, unselectedTextColor = Ink.ink,
-                                    indicatorColor = Ink.selected,
-                                ),
-                            )
-                        }
+                                }) {
+                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                }
+                            },
+                            modifier = Modifier.semantics {
+                                if (count > 0) stateDescription = "$count"
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Ink.onTonal, unselectedIconColor = Ink.ink2,
+                                selectedTextColor = Ink.ink, unselectedTextColor = Ink.ink,
+                                indicatorColor = Ink.selected,
+                            ),
+                        )
                     }
                 }
-            },
-        ) { padding ->
-            Column(Modifier.fillMaxSize().background(Ink.bg)) {
-                NavHost(nav, startDestination = HomeRoute, modifier = Modifier.fillMaxWidth().weight(1f)
-                    .padding(bottom = padding.calculateBottomPadding())) {
-                    composable<HomeRoute> { HomeScreen(nav) }
-                    composable<LocationRoute> { LocationScreen(nav) }
-                    composable<ItemRoute> { ItemScreen(nav, it.toRoute<ItemRoute>().id) }
-                    composable<CaptureRoute> { CaptureScreen(nav) }
-                    composable<MoveRoute> { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
-                    composable<SettingsRoute> { SettingsScreen(nav) }
-                    composable<InboxRoute> { InboxScreen(nav) }
-                    composable<UnplacedRoute> { ItemListScreen(nav, "unplaced") }
-                    composable<CheckedOutRoute> { ItemListScreen(nav, "checked_out") }
-                    composable<PhotoViewerRoute> { val r = it.toRoute<PhotoViewerRoute>(); PhotoViewerScreen(nav, r.itemId, r.index) }
-                    composable<AddPhotosRoute> { AddPhotosScreen(nav, it.toRoute<AddPhotosRoute>().itemId) }
-                    composable<AdminRoute> { AdminScreen(nav, it.toRoute<AdminRoute>().section) }
-                }
+            }
+        },
+    ) { _ ->
+        // Full height for every screen; the bottom bar space is reserved per screen, so the
+        // layout does not jump while the bar slides in or out.
+        val barSpace = if (immersive.value) 0.dp
+        else 80.dp + WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+        CompositionLocalProvider(LocalBarSpace provides barSpace) {
+            NavHost(
+                nav, startDestination = HomeRoute, modifier = Modifier.fillMaxSize().background(Ink.bg),
+                enterTransition = { if (isTabSwitch()) tabIn else pushIn },
+                exitTransition = { if (isTabSwitch()) tabOut else pushOut },
+                popEnterTransition = { popIn },
+                popExitTransition = { popOut },
+            ) {
+                screen<HomeRoute> { HomeScreen(nav) }
+                screen<LocationRoute> { LocationScreen(nav) }
+                screen<ItemRoute> { ItemScreen(nav, it.toRoute<ItemRoute>().id) }
+                screen<CaptureRoute> { CaptureScreen(nav) }
+                screen<MoveRoute>(fullScreen = true) { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
+                screen<SettingsRoute> { SettingsScreen(nav) }
+                screen<TrashRoute> { TrashScreen(nav) }
+                screen<InboxRoute> { InboxScreen(nav) }
+                screen<UnplacedRoute> { ItemListScreen(nav, "unplaced") }
+                screen<CheckedOutRoute> { ItemListScreen(nav, "checked_out") }
+                screen<PhotoViewerRoute>(fullScreen = true) { val r = it.toRoute<PhotoViewerRoute>(); PhotoViewerScreen(nav, r.itemId, r.index) }
+                screen<AddPhotosRoute>(fullScreen = true) { AddPhotosScreen(nav, it.toRoute<AddPhotosRoute>().itemId) }
+                screen<AdminRoute> { AdminScreen(nav, it.toRoute<AdminRoute>().section) }
             }
         }
     }

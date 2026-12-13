@@ -47,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -103,7 +104,7 @@ fun PhotoViewerScreen(nav: NavHostController, itemId: String, index: Int, vm: Ph
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RoundIconButton(Lucide.icon(Lucide.X), "Schließen", { nav.popBackStack() }, bg = Overlay, tint = Color.White)
+                RoundIconButton(Lucide.icon(Lucide.X), "Schließen", dropUnlessResumed { nav.popBackStack() }, bg = Overlay, tint = Color.White)
                 Spacer(Modifier.weight(1f))
                 if (current != null && pager.currentPage > 0) {
                     RoundIconButton(Lucide.icon(Lucide.STAR), "Als Hauptfoto", { vm.makeMain(current.id) }, bg = Overlay, tint = Color.White)

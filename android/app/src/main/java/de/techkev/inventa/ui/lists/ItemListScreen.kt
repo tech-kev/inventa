@@ -13,9 +13,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import de.techkev.inventa.data.db.ItemEntity
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.ui.ItemRoute
 import de.techkev.inventa.ui.LocalAppVm
@@ -67,6 +73,7 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
     val users by vm.users.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
     val appVm = LocalAppVm.current
+    var puttingBack by remember { mutableStateOf<ItemEntity?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -112,10 +119,8 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
                     if (checkedOutMode) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val back = item.previousLocationId?.takeIf { it in catalog.locations }
-                            if (back != null) TonalButton("Zurücklegen", {
-                                vm.checkin(item.id, false, null)
-                                appVm.message("Eingelagert in ${catalog.pathLabel(back)}")
-                            }, Modifier.weight(1f), icon = Lucide.icon(Lucide.PUT_BACK), height = 44.dp)
+                            if (back != null) TonalButton("Zurücklegen", { puttingBack = item },
+                                Modifier.weight(1f), icon = Lucide.icon(Lucide.PUT_BACK), height = 44.dp)
                             TonalButton(if (back != null) "Anderswo …" else "Einlagern …", { nav.navigate(MoveRoute("checkin", item.id)) },
                                 Modifier.weight(1f), icon = Lucide.icon(Lucide.MOVE), height = 44.dp)
                         }
@@ -126,5 +131,23 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
                 }
             }
         }
+    }
+
+    puttingBack?.let { item ->
+        val back = item.previousLocationId
+        AlertDialog(
+            onDismissRequest = { puttingBack = null },
+            containerColor = Ink.card,
+            title = { Text("Zurücklegen?", style = Type.h1) },
+            text = { Text("„${catalog.title(item)}“ kommt zurück nach ${catalog.pathLabel(back)}.", style = Type.small) },
+            confirmButton = {
+                TextButton(onClick = {
+                    puttingBack = null
+                    vm.checkin(item.id, false, null)
+                    appVm.message("Eingelagert in ${catalog.pathLabel(back)}")
+                }) { Text("Zurücklegen") }
+            },
+            dismissButton = { TextButton(onClick = { puttingBack = null }) { Text("Abbrechen") } },
+        )
     }
 }

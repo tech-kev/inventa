@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.techkev.inventa.ui.isTopScreen
 import androidx.compose.ui.unit.sp
 import de.techkev.inventa.core.formatNumber
 import de.techkev.inventa.data.db.ItemEntity
@@ -460,10 +461,15 @@ fun Stepper(value: Int, onChange: (Int) -> Unit, min: Int = 1) {
     }
 }
 
-/** Bottom sheet in the prototype style: white, 28 dp top corners, small grey handle. */
+/**
+ * Bottom sheet in the prototype style: white, 28 dp top corners, small grey handle.
+ * Hidden while a screen opened from it is on top (see [isTopScreen]) and shown
+ * again on return.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventaSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!isTopScreen()) return
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

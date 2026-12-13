@@ -1,5 +1,6 @@
 package de.techkev.inventa.ui.photos
 
+import androidx.activity.compose.BackHandler
 import androidx.camera.core.ImageCapture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,6 +106,7 @@ fun AddPhotosScreen(nav: NavHostController, itemId: String, vm: AddPhotosViewMod
         if (vm.added > 0) appVm.message(if (vm.added == 1) "1 Foto hinzugefügt" else "${vm.added} Fotos hinzugefügt")
         nav.popBackStack()
     }
+    BackHandler { done() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         CameraPermissionGate {

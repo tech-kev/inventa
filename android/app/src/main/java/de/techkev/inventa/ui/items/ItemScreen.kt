@@ -47,6 +47,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.api.HistoryEntry
@@ -183,7 +184,7 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", { nav.popBackStack() })
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", dropUnlessResumed { nav.popBackStack() })
             Spacer(Modifier.weight(1f))
             RoundIconButton(Lucide.icon(Lucide.TRASH), "Löschen", { confirmDelete = true })
         }
@@ -205,7 +206,7 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                     HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
                         PhotoImage(photos[page], "$title, Foto ${page + 1} von ${photos.size}",
                             Modifier.fillMaxSize().clickable(role = Role.Image, onClickLabel = "Vollbild") {
-                                nav.navigate(PhotoViewerRoute(it.id, page))
+                                nav.navigate(PhotoViewerRoute(it.id, page)) { launchSingleTop = true }
                             },
                             preferOriginal = true, contentScale = ContentScale.Crop, category = it.category, placeholderIconSize = 112.dp)
                     }
@@ -362,7 +363,7 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                 entry = InboxEntry(it, suggestion),
                 threshold = 0.85,
                 onDismiss = { reviewing = false },
-                onOpenPhoto = { reviewing = false; nav.navigate(PhotoViewerRoute(it.id)) },
+                onOpenPhoto = { nav.navigate(PhotoViewerRoute(it.id)) { launchSingleTop = true } },
                 onConfirm = { edited ->
                     reviewing = false
                     vm.confirm(edited)
@@ -408,13 +409,13 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
             onDismissRequest = { confirmDelete = false },
             containerColor = Ink.card,
             title = { Text("Gegenstand löschen?", style = Type.h1) },
-            text = { Text("„$title“ wird mit allen Fotos gelöscht.", style = Type.small) },
+            text = { Text("„$title“ kommt mit allen Fotos in den Papierkorb. Dort lässt es sich wiederherstellen (Profil › Papierkorb).", style = Type.small) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.delete {
                         nav.popBackStack()
-                        appVm.message("Gegenstand gelöscht")
+                        appVm.message("In den Papierkorb verschoben")
                     }
                 }) { Text("Löschen", color = Ink.dangerInk) }
             },

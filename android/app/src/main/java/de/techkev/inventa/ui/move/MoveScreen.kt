@@ -1,5 +1,6 @@
 package de.techkev.inventa.ui.move
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.core.TagUrl
@@ -142,6 +144,7 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
     val appVm = LocalAppVm.current
     var qr by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    BackHandler(enabled = qr) { qr = false }
 
     DisposableEffect(Unit) {
         val unregister = vm.nfc.register { scan ->
@@ -185,7 +188,7 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
     val card = Ink.card
     Column(Modifier.fillMaxSize().background(Ink.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Lucide.icon(Lucide.BACK), "Abbrechen", { nav.popBackStack() })
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Abbrechen", dropUnlessResumed { nav.popBackStack() })
             Column(Modifier.weight(1f)) {
                 Text(if (checkin) "Einlagern in …" else "Verschieben nach …", style = Type.h2, color = Ink.ink)
                 if (!subject.isNullOrBlank()) Text(subject, style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)

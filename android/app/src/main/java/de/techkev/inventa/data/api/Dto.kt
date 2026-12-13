@@ -203,3 +203,34 @@ data class ActivityEntry(
     val summary: String = "",
     @SerialName("created_at") val createdAt: String,
 )
+
+@Serializable
+data class TrashList(
+    @SerialName("retention_days") val retentionDays: Int = 30,
+    val items: List<TrashItem> = emptyList(),
+    val locations: List<TrashLocation> = emptyList(),
+)
+
+@Serializable
+data class TrashItem(
+    val id: String,
+    val name: String = "",
+    val category: String = "",
+    @SerialName("photo_id") val photoId: String? = null,
+    /** Path text where the item was ("Keller > #012 Box"). */
+    val location: String = "",
+    @SerialName("deleted_at") val deletedAt: String,
+    @SerialName("deleted_by_name") val deletedByName: String? = null,
+    @SerialName("purge_at") val purgeAt: String,
+)
+
+@Serializable
+data class TrashLocation(
+    val id: String,
+    val label: String = "",
+    @SerialName("type_id") val typeId: String? = null,
+    val parent: String = "",
+    @SerialName("deleted_at") val deletedAt: String,
+    @SerialName("deleted_by_name") val deletedByName: String? = null,
+    @SerialName("purge_at") val purgeAt: String,
+)

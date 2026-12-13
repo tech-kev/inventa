@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.api.ActivityEntry
@@ -196,7 +197,7 @@ class AdminViewModel @Inject constructor(
 private data class Section(val key: String, val title: String, val hint: String, val icon: String)
 
 private val SECTIONS = listOf(
-    Section("general", "Allgemein", "Basis-URL, Uploads, NFC, Etiketten", Lucide.SETTINGS),
+    Section("general", "Allgemein", "Basis-URL, Uploads, NFC, Etiketten, Papierkorb", Lucide.SETTINGS),
     Section("ai", "KI", "Modell, API-Key, Auslöser, Budget, Prompt", Lucide.SPARKLES),
     Section("types", "Ort-Typen", "Namen, Symbole und Farben", Lucide.TAG),
     Section("users", "Benutzer", "Anlegen, Rollen, Passwörter", Lucide.USERS),
@@ -214,7 +215,7 @@ fun AdminScreen(nav: NavHostController, section: String, vm: AdminViewModel = hi
     val title = SECTIONS.firstOrNull { it.key == section }?.title ?: "Verwaltung"
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", { nav.popBackStack() })
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", dropUnlessResumed { nav.popBackStack() })
             Spacer(Modifier.width(4.dp))
             Text(title, style = Type.h1, color = Ink.ink, modifier = Modifier.weight(1f))
         }
@@ -342,6 +343,8 @@ private fun GeneralSection(s: JsonObject, vm: AdminViewModel) {
         NumberField(d, "max_upload_mb", "Maximale Bildgröße (MB)")
         SwitchField(d, "nfc_write_protect", "NFC-Tags schreibschützen", "Die App setzt beim Beschreiben ein Passwort.")
         ChoiceField(d, "label_template", "Etikettenvorlage", templates)
+        NumberField(d, "trash_days", "Papierkorb endgültig leeren nach (Tagen)",
+            "So lange lassen sich gelöschte Gegenstände und Orte wiederherstellen.")
         SaveButton(d, vm)
     }
 }

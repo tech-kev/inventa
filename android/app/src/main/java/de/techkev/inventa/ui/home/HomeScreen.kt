@@ -1,5 +1,6 @@
 package de.techkev.inventa.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.data.sync.SyncPhase
 import de.techkev.inventa.data.sync.SyncScheduler
 import de.techkev.inventa.data.sync.SyncStatus
+import de.techkev.inventa.data.repo.SearchFilter
 import de.techkev.inventa.ui.ItemRoute
 import de.techkev.inventa.ui.LocalAppVm
 import de.techkev.inventa.ui.LocationRoute
@@ -86,6 +88,10 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel = hiltViewModel()) {
     val launcher = LocalAppVm.current.captureLauncher
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var newRoot by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = query.isNotEmpty() || filter.count > 0) {
+        vm.search.setQuery("")
+        vm.search.setFilter(SearchFilter())
+    }
 
     val stats = remember(tree) { locationStats(tree.orEmpty()) }
     val roots = remember(tree, catalog) {

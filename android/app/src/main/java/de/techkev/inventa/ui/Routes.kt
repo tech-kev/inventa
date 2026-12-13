@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
 /** `kind`: "item", "location" or "checkin" (put a taken-out item back). */
 @Serializable data class MoveRoute(val kind: String, val id: String)
 @Serializable object SettingsRoute
+/** Trash (behind the profile avatar). */
+@Serializable object TrashRoute
 /** Tabs "Inbox", "Ohne Ort" and "Entnommen". Separate routes, so each tab keeps its own back stack. */
 @Serializable object InboxRoute
 @Serializable object UnplacedRoute
@@ -25,10 +27,13 @@ import kotlinx.serialization.Serializable
 @Serializable object CaptureRoute
 
 /** Bottom navigation: every tab keeps its own back stack. */
-fun NavHostController.switchTab(route: Any) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+fun NavHostController.switchTab(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+    TabMotion.entryId = currentBackStackEntry?.id
 }
 
 /** Capture tab with the camera open in `locationId`. */

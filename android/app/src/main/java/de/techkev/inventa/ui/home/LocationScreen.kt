@@ -47,6 +47,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -141,7 +142,7 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
         val l = loc
         // Top bar: back, breadcrumb, overflow.
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", { nav.popBackStack() })
+            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", dropUnlessResumed { nav.popBackStack() })
             val crumbs = l?.let { catalog.path(it.id).dropLast(1) }.orEmpty()
             val crumbScroll = rememberScrollState()
             LaunchedEffect(crumbs.size) { crumbScroll.scrollTo(crumbScroll.maxValue) }
@@ -250,12 +251,12 @@ fun LocationScreen(nav: NavHostController, vm: LocationViewModel = hiltViewModel
             onDismissRequest = { confirmDelete = false },
             containerColor = Ink.card,
             title = { Text("Ort löschen?", style = Type.h1) },
-            text = { Text("Unterorte und Gegenstände wandern eine Ebene nach oben.", style = Type.small) },
+            text = { Text("Unterorte und Gegenstände wandern eine Ebene nach oben. Der Ort kommt in den Papierkorb.", style = Type.small) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     // Leaving the level happens via the "deleted" check above.
-                    vm.delete { appVm.message("$label gelöscht") }
+                    vm.delete { appVm.message("$label ist im Papierkorb") }
                 }) { Text("Löschen", color = Ink.dangerInk) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
