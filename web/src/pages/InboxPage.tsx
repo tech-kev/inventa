@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Check, CheckCheck, ChevronLeft, ChevronRight, PauseCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Loader2, PauseCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -7,7 +7,7 @@ import { Card, Chip, Field, Kbd } from '@/components/kit'
 import { PhotoTile } from '@/components/PhotoTile'
 import { TagInput } from '@/components/TagInput'
 import { Button } from '@/components/ui/button'
-import { useCategories, useInboxStats, useTypeColor } from '@/hooks/queries'
+import { type InboxStats, useCategories, useInboxStats, useTypeColor } from '@/hooks/queries'
 import { useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage } from '@/lib/api'
 import { pathLabel, plural, usd } from '@/lib/format'
@@ -133,14 +133,23 @@ export function InboxPage() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+  const queryClient = useQueryClient()
   const analyze = useMutation({
-    mutationFn: () => api.post<{ message: string }>('/api/inbox/analyze'),
+    mutationFn: () => api.post<{ queued: number; message: string }>('/api/inbox/analyze'),
     onSuccess: (r) => {
       toast(r.message)
-      setTimeout(refresh, 5000)
+      // Show "läuft" right away; the stats poll takes over until the server is done.
+      if (r.queued > 0) queryClient.setQueryData<InboxStats>(['inbox-stats'], (s) => (s ? { ...s, running: true } : s))
+      queryClient.invalidateQueries({ queryKey: ['inbox-stats'] })
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+  // During a run: fetch the list whenever the open count drops, and once more when it is done.
+  const running = !!stats?.running
+  const analyzable = stats?.analyzable
+  useEffect(() => {
+    if (analyzable !== undefined) queryClient.invalidateQueries({ queryKey: ['inbox'] })
+  }, [running, analyzable, queryClient])
 
   const confirmCurrent = useCallback(() => {
     if (current && form && !confirmOne.isPending) confirmOne.mutate({ item: current, body: form })
@@ -220,7 +229,16 @@ export function InboxPage() {
           <PauseCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {stats.pause_reason}
         </div>
       )}
-      {stats && stats.analyzable > 0 && !stats.paused && (
+      {stats && stats.running && !stats.paused && (
+        <Card className="flex items-center gap-3 px-5 py-4">
+          <Loader2 className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
+          <span className="min-w-0 text-sm">
+            <span className="font-semibold">Analyse läuft …</span>{' '}
+            {stats.analyzable > 0 ? `${plural(stats.analyzable, 'Gegenstand', 'Gegenstände')} noch offen. Die Vorschläge erscheinen hier nach und nach.` : 'Gleich fertig.'}
+          </span>
+        </Card>
+      )}
+      {stats && stats.analyzable > 0 && !stats.paused && !stats.running && (
         <Card className="flex flex-wrap items-center gap-3 px-5 py-4">
           <span className="min-w-0 flex-[1_1_260px] text-sm">
             {plural(stats.analyzable, 'Gegenstand wartet', 'Gegenstände warten')} auf die Analyse.{' '}

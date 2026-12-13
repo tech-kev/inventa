@@ -75,6 +75,8 @@ export interface InboxStats {
   batch: boolean
   batch_active_items: number
   batch_note: string | null
+  /** "Jetzt analysieren" was pressed or a run is in progress. */
+  running: boolean
   month_cost_usd?: number
   budget_usd?: number
 }
@@ -83,7 +85,8 @@ export function useInboxStats(enabled = true) {
   return useQuery({
     queryKey: ['inbox-stats'],
     queryFn: () => api.get<InboxStats>('/api/inbox/stats'),
-    refetchInterval: 30_000,
+    // While an analysis runs, check often so its progress and the new suggestions show up quickly.
+    refetchInterval: (q) => (q.state.data?.running ? 3000 : 30_000),
     enabled,
   })
 }

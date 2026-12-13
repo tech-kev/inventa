@@ -297,18 +297,14 @@ function StartContent({ locations }: { locations: Location[] }) {
   return (
     <div className="flex flex-col gap-8">
       {open > 0 && (
-        <div className="flex flex-wrap items-center gap-4 rounded-[20px] bg-inverse px-6 py-5 text-inverse-foreground">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[rgba(103,232,249,.16)] text-inverse-accent">
-            <Sparkles className="size-6" aria-hidden />
-          </span>
-          <span className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
-            <span className="text-base font-bold">{plural(open, 'KI-Vorschlag wartet', 'KI-Vorschläge warten')} auf dich</span>
-            <span className="text-sm opacity-75">
-              {high ? `${high} davon mit hoher Sicherheit, die bestätigst du mit einem Klick.` : 'Prüfe Namen, Kategorie und Tags und bestätige sie.'}
-            </span>
+        <div className="flex flex-wrap items-center gap-3 rounded-[16px] bg-tonal px-4 py-3 text-tonal-foreground">
+          <Sparkles className="size-5 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-[1_1_300px] text-sm">
+            <span className="font-semibold">{plural(open, 'KI-Vorschlag wartet', 'KI-Vorschläge warten')} auf dich.</span>{' '}
+            <span className="opacity-80">{high ? `${high} davon mit hoher Sicherheit.` : 'Prüfe und bestätige sie in der Inbox.'}</span>
           </span>
           <button type="button" onClick={() => navigate('/inbox')}
-            className="flex h-11 cursor-pointer items-center gap-2 rounded-full bg-inverse-foreground px-5 text-sm font-semibold text-inverse hover:opacity-90">
+            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-semibold hover:bg-nav-active">
             Zur Inbox <ArrowRight className="size-4" aria-hidden />
           </button>
         </div>
