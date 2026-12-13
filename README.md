@@ -28,12 +28,15 @@ Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](do
 - **Orte**: Baum mit Filter und Drag & Drop, Rechtsklick-Menü mit „Verschieben nach …“, Fotos per Drag & Drop hochladen (ein Foto = ein Gegenstand).
 - **Etiketten**: Ortsauswahl, Bogenvorlage, „Start bei Etikett“ und eine Live-Vorschau mit echten QR-Codes.
 - **Ohne Ort**: alle Gegenstände, die noch keinem Ort zugeordnet sind, mit „Einordnen“. Die Seitenleiste zeigt die Anzahl.
-- **Entnehmen und Einlagern**: Im Gegenstand-Panel (oder per Rechtsklick im Ort) „Entnehmen“ mit Grund, z. B. „Ausgeliehen“ oder „Reparatur“. Der Gegenstand verlässt damit seinen Ort (er taucht dort nicht mehr auf), der bisherige Ort wird aber gemerkt und als „vorher in …“ angezeigt. Die Seite **Entnommen** listet alles, was gerade nicht an seinem Platz ist, mit Grund, Person und Datum. „Einlagern“ legt ihn zurück an den gemerkten Ort, „Anderswo …“ an einen anderen. In der Suche sind entnommene Gegenstände markiert.
+- **Entnehmen und Einlagern**: Im Gegenstand-Panel (oder per Rechtsklick im Ort) „Entnehmen“ mit Grund, z. B. „Ausgeliehen“ oder „Reparatur“. Der Gegenstand verlässt damit seinen Ort (er taucht dort nicht mehr auf), der bisherige Ort wird aber gemerkt und als „vorher in …“ angezeigt. Die Seite **Entnommen** listet alles, was gerade nicht an seinem Platz ist, mit Grund, Person und Datum. „Zurücklegen“ bringt ihn nach einer kurzen Rückfrage an den gemerkten Ort, „Anderswo …“ an einen anderen. In der Suche sind entnommene Gegenstände markiert.
 - **Neu identifizieren**: im Gegenstand-Panel, optional mit Hinweis für die KI. Der neue Vorschlag landet in der Inbox.
+- **Papierkorb**: Gelöschte Gegenstände (samt Fotos) und Orte landen im Papierkorb, direkt nach dem Löschen gibt es „Rückgängig“. Dort lassen sie sich wiederherstellen oder endgültig löschen. Ein wiederhergestellter Ort holt seine Unterorte und Gegenstände zurück, sofern sie seitdem nicht woandershin verschoben wurden. Nach einer einstellbaren Frist (Einstellungen → Allgemein, Standard 30 Tage) wird der Papierkorb automatisch geleert.
 
 | Entnommen | Gegenstand entnommen | Ohne Ort |
 |---|---|---|
 | ![Entnommen](screenshots/web-entnommen.png) | ![Panel mit Entnommen-Hinweis](screenshots/web-detail-entnommen.png) | ![Ohne Ort](screenshots/web-ohne-ort.png) |
+
+![Papierkorb](screenshots/web-papierkorb.png)
 - **Einstellungen** (nur Admins): Karten mit eigenem Speichern-Knopf, ungespeicherte Änderungen werden markiert.
 - Der Darkmode folgt der Systemeinstellung. Unter 768 px Breite ersetzt eine kompakte Leiste oben die Seitenleiste.
 
@@ -87,8 +90,10 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 - Ein **unbekannter NFC-Tag** im Erfassen-Tab legt direkt einen neuen Ort an und beschreibt den Tag.
 - **Untere Navigation:** Home, **Inbox** (KI-Vorschläge prüfen, bearbeiten und bestätigen, „Alle mit hoher Sicherheit bestätigen“, „Jetzt analysieren“), Erfassen, **Ohne Ort** und **Entnommen**, jeweils mit Anzahl als Badge. Jeder Tab behält seinen eigenen Verlauf.
 - **Gegenstand:** Foto antippen öffnet die Vollbildansicht (wischen, mit zwei Fingern oder Doppeltipp zoomen, Hauptfoto festlegen, löschen). „Foto hinzufügen“ nimmt weitere Fotos mit der Kamera auf oder übernimmt sie aus der Galerie. Dazu „Entnehmen“ mit Grund, „Wieder einlagern“ und „Neu identifizieren“ mit optionalem Hinweis für die KI. Hat der Gegenstand einen offenen KI-Vorschlag, lässt er sich dort direkt übernehmen oder anpassen, ohne Umweg über die Inbox. Entnommene Gegenstände verlassen ihren Ort, die App zeigt „Vorher hier“ an.
-- **Einlagern:** „Zurück nach …“ legt den Gegenstand mit einem Tipp an den gemerkten Ort. Alternativ den NFC-Tag der Box anhalten, ihren QR-Code scannen oder den Ort aus der Liste wählen.
+- **Einlagern:** „Zurücklegen“ in der Liste (mit Rückfrage) oder „Zurück nach …“ legt den Gegenstand an den gemerkten Ort. Alternativ den NFC-Tag der Box anhalten, ihren QR-Code scannen oder den Ort aus der Liste wählen.
 - **Etikett drucken** im Menü eines Orts: PDF mit QR-Code, optional mit Unterorten und Startposition auf dem Bogen.
+- **Papierkorb** (Profil → Papierkorb): gelöschte Gegenstände und Orte wiederherstellen oder endgültig löschen. Braucht eine Verbindung zum Server.
+- **Zurück:** Die Android-Zurück-Geste funktioniert überall, auch aus Vollbild, Kamera, QR-Scan und Sheets heraus, mit Predictive Back (der Screen schrumpft beim Wischen und gibt den Blick auf den vorigen frei).
 - **Verwaltung** (Profil → Einstellungen, nur Admins): Basis-URL, KI (Modell, API-Key, Auslöser, Budget, Prompt, Kosten), Ort-Typen, Benutzer, Geräte, Backups und System mit Aktivität. Jeder kann dort sein Passwort ändern.
 - Inbox-Aktionen, „Neu identifizieren“, Etiketten und Verwaltung brauchen eine Verbindung zum Server, alles andere geht auch offline.
 - Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler), das Profil führt zu den Einstellungen.
@@ -104,6 +109,8 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 | ![Inbox in der App](screenshots/app-inbox.png) | ![Entnommen](screenshots/app-entnommen.png) | ![Entnommener Gegenstand](screenshots/app-gegenstand-entnommen.png) |
 | **Ohne Ort** | **Vollbild mit Zoom** | **Einlagern per Tag, QR oder Liste** |
 | ![Ohne Ort](screenshots/app-ohne-ort.png) | ![Vollbild](screenshots/app-vollbild-zoom.png) | ![Einlagern](screenshots/app-einlagern.png) |
+| **Papierkorb** | **Zurück-Geste** | **Zurücklegen** |
+| ![Papierkorb](screenshots/app-papierkorb.png) | ![Predictive Back](screenshots/app-zurueck-geste.png) | ![Zurücklegen mit Rückfrage](screenshots/app-zuruecklegen.png) |
 
 Release-Builds und die nötigen GitHub-Secrets: [docs/release-secrets.md](docs/release-secrets.md).
 
