@@ -44,7 +44,7 @@ function CheckoutForm({ item, onClose }: { item: Item; onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Gegenstand entnehmen</DialogTitle>
         <DialogDescription>
-          „{itemTitle(item)}“ {item.path?.length ? `aus ${pathLabel(item.path)}` : ''}. Er bleibt seinem Ort zugeordnet und lässt sich später wieder einlagern.
+          „{itemTitle(item)}“ {item.path?.length ? `kommt aus ${pathLabel(item.path)} heraus` : 'wird als entnommen markiert'}. Der bisherige Ort wird gemerkt, so lässt er sich später mit einem Klick zurücklegen.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-2">
@@ -79,7 +79,7 @@ export function CheckinDialog({ item, onClose }: { item: Item | null; onClose: (
 }
 
 function CheckinForm({ item, onClose }: { item: Item; onClose: () => void }) {
-  const [dest, setDest] = useState<string | null>(item.location_id)
+  const [dest, setDest] = useState<string | null>(item.previous_location_id)
   const checkin = useCheckin()
   return (
     <form className="contents" onSubmit={(e) => {
@@ -88,7 +88,9 @@ function CheckinForm({ item, onClose }: { item: Item; onClose: () => void }) {
     }}>
       <DialogHeader>
         <DialogTitle>Wieder einlagern</DialogTitle>
-        <DialogDescription>„{itemTitle(item)}“ kommt zurück an seinen Ort oder an einen anderen.</DialogDescription>
+        <DialogDescription>
+          „{itemTitle(item)}“ kommt zurück {item.previous_path?.length ? `nach ${pathLabel(item.previous_path)}` : 'an einen Ort'} oder an einen anderen.
+        </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="checkin-target" className="field-label">Ort</label>
@@ -102,13 +104,13 @@ function CheckinForm({ item, onClose }: { item: Item; onClose: () => void }) {
   )
 }
 
-/** Put an item back. `locationId` undefined = its old location. */
+/** Put an item back. `locationId` undefined = where it was before. */
 export function useCheckin() {
   const refresh = useRefreshInventory()
   return useMutation({
     mutationFn: ({ item, locationId }: { item: Item; locationId?: string | null }) =>
       api.post<Item>(`/api/items/${item.id}/checkin`,
-        locationId === undefined || locationId === item.location_id ? {} : { location_id: locationId }),
+        locationId === undefined || (locationId !== null && locationId === item.previous_location_id) ? {} : { location_id: locationId }),
     onSuccess: (saved) => {
       refresh()
       toast(`Eingelagert: ${itemTitle(saved)}${saved.path?.length ? ` in ${pathLabel(saved.path)}` : ''}`)

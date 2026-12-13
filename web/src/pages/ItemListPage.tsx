@@ -70,20 +70,20 @@ export function ItemListPage({ mode }: { mode: Mode }) {
                 </span>
               </button>
               {mode === 'checked_out' && (
-                <span className="min-w-0 flex-[0_1_240px] truncate text-xs font-semibold text-muted-foreground" title={pathLabel(it.path)}>
-                  {it.path?.length ? `gehört in ${pathLabel(it.path)}` : 'ohne festen Ort'}
+                <span className="min-w-0 flex-[0_1_240px] truncate text-xs font-semibold text-muted-foreground" title={pathLabel(it.previous_path)}>
+                  {it.previous_path?.length ? `vorher in ${pathLabel(it.previous_path)}` : 'ohne festen Ort'}
                 </span>
               )}
               <span className="flex shrink-0 gap-2">
                 {mode === 'checked_out' ? (
                   <>
-                    {it.location_id && (
+                    {it.previous_location_id && (
                       <Button size="sm" className="rounded-full" disabled={checkin.isPending} onClick={() => checkin.mutate({ item: it })}>
                         <ArchiveRestore /> Einlagern
                       </Button>
                     )}
                     <Button size="sm" variant="outline" className="rounded-full" onClick={() => setCheckingIn(it)}>
-                      {it.location_id ? 'Anderswo …' : <><ArchiveRestore /> Einlagern …</>}
+                      {it.previous_location_id ? 'Anderswo …' : <><ArchiveRestore /> Einlagern …</>}
                     </Button>
                   </>
                 ) : (

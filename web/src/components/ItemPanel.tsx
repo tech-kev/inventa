@@ -87,7 +87,10 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
   const [checkingIn, setCheckingIn] = useState(false)
   const [reanalyzing, setReanalyzing] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const leafColor = useTypeColor(item?.path?.at(-1)?.type_id)
+  // Taken out: the card shows where the item was before.
+  const shownPath = item?.checked_out_at ? item.previous_path : item?.path
+  const shownLocation = item?.checked_out_at ? item.previous_location_id : item?.location_id
+  const leafColor = useTypeColor(shownPath?.at(-1)?.type_id)
 
   const save = useMutation({
     mutationFn: (body: Partial<Form> & { status?: string }) => api.patch<Item>(`/api/items/${itemId}`, body),
@@ -143,7 +146,7 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
   const photos = item?.photos ?? []
   const idx = Math.min(photoIdx, Math.max(0, photos.length - 1))
   const current = photos[idx]
-  const leaf = item?.path?.at(-1)
+  const leaf = shownPath?.at(-1)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f))
 
   return (
@@ -250,7 +253,7 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
             </div>
           )}
 
-          <button type="button" onClick={() => item.location_id && navigate(`/orte/${item.location_id}`)} disabled={!item.location_id}
+          <button type="button" onClick={() => shownLocation && navigate(`/orte/${shownLocation}`)} disabled={!shownLocation}
             className="flex cursor-pointer items-center gap-3 rounded-[16px] bg-subtle p-3 text-left hover:bg-muted disabled:cursor-default">
             {leaf ? <TypeTile typeId={leaf.type_id} size={40} /> : <span className="size-10 rounded-[12px] bg-muted" />}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -258,10 +261,11 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
                 {leaf ? locationLabel(leaf) : 'Ohne Ort'}
               </span>
               <span className="truncate text-xs text-muted-foreground">
-                {item.path && item.path.length > 1 ? item.path.slice(0, -1).map((p) => p.name || p.number_label).join(' › ') : leaf ? 'Oberste Ebene' : 'Noch keinem Ort zugeordnet'}
+                {item.checked_out_at && leaf ? 'Vorher hier: ' : ''}
+                {shownPath && shownPath.length > 1 ? shownPath.slice(0, -1).map((p) => p.name || p.number_label).join(' › ') : leaf ? 'Oberste Ebene' : 'Noch keinem Ort zugeordnet'}
               </span>
             </span>
-            {item.location_id && <ChevronRight className="size-[18px] text-muted-foreground" aria-hidden />}
+            {shownLocation && <ChevronRight className="size-[18px] text-muted-foreground" aria-hidden />}
           </button>
 
           {form ? (
