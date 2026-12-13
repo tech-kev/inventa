@@ -89,6 +89,52 @@ object NtagWriter {
         }
     }
 
+    /** Whether the message carries Inventa's Android Application Record. */
+    fun hasAppRecord(msg: NdefMessage): Boolean = msg.records.any {
+        it.tnf == NdefRecord.TNF_EXTERNAL_TYPE && String(it.type, Charsets.US_ASCII) == "android.com:pkg" &&
+            String(it.payload, Charsets.US_ASCII) == BuildConfig.APPLICATION_ID
+    }
+
+    /**
+     * Tags written before v0.3.0 only hold the URL, so Android may open the browser.
+     * Rewrites the same URL plus the app record; protection stays as it is.
+     * @return false if the record does not fit or the tag cannot be written
+     */
+    fun addAppRecord(tag: Tag, url: String, password: ByteArray?, pack: ByteArray?): Boolean {
+        val nfcA = NfcA.get(tag)
+        val chip = nfcA?.let {
+            it.connect()
+            it.timeout = 1000
+            detect(it)
+        }
+        if (nfcA == null || chip == null) {
+            runCatching { nfcA?.close() }
+            val ndef = Ndef.get(tag) ?: return false
+            ndef.connect()
+            try {
+                val full = ndefMessage(url)
+                if (!ndef.isWritable || full.byteArrayLength > ndef.maxSize) return false
+                ndef.writeNdefMessage(full)
+                return true
+            } finally {
+                runCatching { ndef.close() }
+            }
+        }
+        try {
+            if (ndefBytes(url, capacityOf(chip)).size != ndefMessage(url).toByteArray().size) return false
+            val cfg = read(nfcA, chip.cfgPage)
+            if (cfg[3].toInt() and 0xFF <= chip.cfgPage + 3) {
+                if (password == null) return false
+                authenticate(nfcA, password, pack)
+            }
+            writeNdef(nfcA, chip, url)
+            verify(nfcA, chip, url)
+            return true
+        } finally {
+            runCatching { nfcA.close() }
+        }
+    }
+
     /** Adds protection to a tag written earlier without it (offline-created location). */
     fun protect(tag: Tag, password: ByteArray, pack: ByteArray): Boolean {
         val nfcA = NfcA.get(tag) ?: return false
@@ -172,7 +218,10 @@ object NtagWriter {
         if (msg.size >= 0xFF) throw NfcWriteException("URL zu lang für den Tag.")
         if (tlv.size > capacity) throw NfcWriteException("URL passt nicht auf den Tag.")
         val padded = tlv + ByteArray((4 - tlv.size % 4) % 4)
-        for (i in padded.indices step 4) writePage(nfcA, FIRST_USER_PAGE + i / 4, padded.copyOfRange(i, i + 4))
+        // First page (TLV length, record header) last: if the tag is pulled away earlier, the old
+        // length still holds, so rewriting the same URL with an app record never leaves a broken tag.
+        for (i in 4 until padded.size step 4) writePage(nfcA, FIRST_USER_PAGE + i / 4, padded.copyOfRange(i, i + 4))
+        writePage(nfcA, FIRST_USER_PAGE, padded.copyOfRange(0, 4))
     }
 
     private fun applyProtection(nfcA: NfcA, chip: Chip, cfg: ByteArray, password: ByteArray, pack: ByteArray) {

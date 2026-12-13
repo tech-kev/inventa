@@ -61,6 +61,11 @@ import de.techkev.inventa.data.repo.PhotoImport
 import de.techkev.inventa.data.sync.SyncScheduler
 import de.techkev.inventa.ui.AddPhotosRoute
 import de.techkev.inventa.ui.PhotoViewerRoute
+import de.techkev.inventa.ui.inbox.InboxEntry
+import de.techkev.inventa.ui.inbox.ReviewSheet
+import de.techkev.inventa.ui.inbox.hintFor
+import de.techkev.inventa.ui.inbox.merged
+import de.techkev.inventa.ui.inbox.percent
 import de.techkev.inventa.ui.components.CheckedOutBadge
 import de.techkev.inventa.ui.components.OutlineButton
 import de.techkev.inventa.ui.components.PrimaryButton
@@ -110,6 +115,8 @@ class ItemViewModel @Inject constructor(
     private val id = MutableStateFlow("")
     val item = id.flatMapLatest { repo.observeItem(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val photos = id.flatMapLatest { repo.observePhotos(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val suggestion = id.flatMapLatest { repo.observeLatestSuggestion(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val users = repo.observeUsers().map { u -> u.associate { it.id to it.displayName } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     var history by mutableStateOf<List<HistoryEntry>?>(null)
@@ -120,6 +127,8 @@ class ItemViewModel @Inject constructor(
     fun load(itemId: String) { id.value = itemId }
 
     fun save(item: ItemEntity) = viewModelScope.launch { repo.updateItem(item) }
+
+    fun confirm(item: ItemEntity) = viewModelScope.launch { repo.confirm(item) }
 
     fun delete(done: () -> Unit) = viewModelScope.launch {
         repo.deleteItem(id.value)
@@ -164,6 +173,8 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
     var addPhoto by rememberSaveable { mutableStateOf(false) }
     var checkingOut by rememberSaveable { mutableStateOf(false) }
     var reanalyzing by rememberSaveable { mutableStateOf(false) }
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    val suggestion by vm.suggestion.collectAsStateWithLifecycle()
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         if (uris.isNotEmpty()) vm.importPhotos(uris) { n ->
             appVm.message(if (n == uris.size) (if (n == 1) "1 Foto hinzugefügt" else "$n Fotos hinzugefügt") else "$n von ${uris.size} Fotos hinzugefügt")
@@ -216,7 +227,29 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
             // Name
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = Type.title, color = Ink.ink, fontStyle = if (ai) FontStyle.Italic else FontStyle.Normal)
-                if (ai) AiBadge()
+                if (ai && it.status != "suggested") AiBadge()
+            }
+            // Open AI suggestion: confirm or adjust it right here, like in the inbox
+            if (it.status == "suggested") {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.tonal).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Lucide.icon(Lucide.SPARKLES), contentDescription = null, tint = Ink.onTonal, modifier = Modifier.size(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("KI-Vorschlag, noch nicht bestätigt", style = Type.bodySemi, color = Ink.onTonal)
+                            suggestion?.let { s -> Text("${percent(s.confidence)} sicher", style = Type.caption, color = Ink.onTonal) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton("Übernehmen", {
+                            vm.confirm(merged(it, suggestion))
+                            appVm.message("Bestätigt: ${merged(it, suggestion).name.ifBlank { "Gegenstand" }}")
+                        }, Modifier.weight(1f), icon = Lucide.icon(Lucide.CHECK), height = 48.dp)
+                        OutlineButton("Anpassen", { reviewing = true }, Modifier.weight(1f), icon = Lucide.icon(Lucide.EDIT), height = 48.dp)
+                    }
+                }
             }
             // Taken out
             if (it.checkedOutAt != null) {
@@ -323,6 +356,23 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
             checkingOut = false
             vm.checkout(reason)
             appVm.message("Entnommen")
+        }
+        if (reviewing && it.status == "suggested") {
+            ReviewSheet(
+                entry = InboxEntry(it, suggestion),
+                threshold = 0.85,
+                onDismiss = { reviewing = false },
+                onOpenPhoto = { reviewing = false; nav.navigate(PhotoViewerRoute(it.id)) },
+                onConfirm = { edited ->
+                    reviewing = false
+                    vm.confirm(edited)
+                    appVm.message("Bestätigt: ${edited.name.ifBlank { "Gegenstand" }}")
+                },
+                onReanalyze = { edited ->
+                    reviewing = false
+                    vm.reanalyze(hintFor(edited, suggestion)) { msg -> appVm.message(msg) }
+                },
+            )
         }
         if (reanalyzing) {
             var hint by rememberSaveable { mutableStateOf("") }

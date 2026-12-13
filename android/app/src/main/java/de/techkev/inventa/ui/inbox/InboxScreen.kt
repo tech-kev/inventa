@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +77,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
@@ -111,7 +114,26 @@ class InboxViewModel @Inject constructor(
     var busy by mutableStateOf(false)
         private set
 
-    fun loadStats() = viewModelScope.launch { stats = runCatching { api.inboxStats() }.getOrNull() }
+    private var polling: Job? = null
+
+    fun loadStats() = viewModelScope.launch {
+        stats = runCatching { api.inboxStats() }.getOrNull()
+        if (stats?.running == true) pollWhileRunning()
+    }
+
+    /** While the server analyses, refresh stats and pull new suggestions every few seconds. */
+    private fun pollWhileRunning() {
+        if (polling?.isActive == true) return
+        polling = viewModelScope.launch {
+            repeat(200) {
+                delay(3000)
+                val s = runCatching { api.inboxStats() }.getOrNull() ?: return@repeat
+                stats = s
+                scheduler.syncNow()
+                if (!s.running) return@launch
+            }
+        }
+    }
 
     fun refresh() {
         scheduler.syncNow()
@@ -125,7 +147,13 @@ class InboxViewModel @Inject constructor(
     fun analyzeNow(done: (String) -> Unit) = viewModelScope.launch {
         busy = true
         runCatching { api.analyzeNow() }
-            .onSuccess { done(it.message ?: "Analyse gestartet."); loadStats() }
+            .onSuccess {
+                done(it.message ?: "Analyse gestartet.")
+                if (it.queued > 0) {
+                    stats = stats?.copy(running = true)
+                    pollWhileRunning()
+                } else loadStats()
+            }
             .onFailure { done(apiError(it)) }
         busy = false
     }
@@ -140,10 +168,10 @@ class InboxViewModel @Inject constructor(
     }
 }
 
-private fun percent(c: Double) = "${(c * 100).toInt()} %"
+internal fun percent(c: Double) = "${(c * 100).toInt()} %"
 
 /** Corrections as a hint for the AI, like the web inbox ("Name: …; Kategorie: …"). */
-private fun hintFor(edited: ItemEntity, s: SuggestionEntity?): String = buildList {
+internal fun hintFor(edited: ItemEntity, s: SuggestionEntity?): String = buildList {
     if (s == null) return@buildList
     if (edited.name.isNotBlank() && edited.name != s.name) add("Name: ${edited.name}")
     if (edited.category.isNotBlank() && edited.category != s.category) add("Kategorie: ${edited.category}")
@@ -179,16 +207,28 @@ fun InboxScreen(nav: NavHostController, vm: InboxViewModel = hiltViewModel()) {
                     Text(stats.pauseReason ?: "Die KI-Analyse ist pausiert.", style = Type.small, color = Ink.dangerInk,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink.dangerBg).padding(14.dp))
                 }
-                if (stats != null && !stats.paused && stats.analyzable > 0) item(key = "__analyze") {
+                if (stats != null && !stats.paused && (stats.analyzable > 0 || stats.running)) item(key = "__analyze") {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.card).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(plural(stats.analyzable, "Gegenstand wartet", "Gegenstände warten") + " auf die Analyse." +
-                            if (stats.trigger == "manual") " Sie startet nur auf Knopfdruck." else " Sie startet automatisch.",
-                            style = Type.small, color = Ink.ink)
-                        val cost = stats.estimatedCostUsd?.let { ", ca. " + String.format(Locale.GERMANY, "%.4f $", it) } ?: ""
-                        PrimaryButton(if (vm.busy) "Wird gestartet …" else "Jetzt analysieren (${stats.analyzable}$cost)",
-                            { if (!vm.busy) vm.analyzeNow { appVm.message(it) } }, Modifier.fillMaxWidth(),
-                            icon = Lucide.icon(Lucide.SPARKLES), height = 48.dp)
+                        if (stats.running) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator(Modifier.size(22.dp), color = Ink.link, strokeWidth = 2.5.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text("Analyse läuft …", style = Type.bodySemi, color = Ink.ink)
+                                    Text(if (stats.analyzable > 0) plural(stats.analyzable, "Gegenstand", "Gegenstände") + " noch offen. " +
+                                        "Die Vorschläge erscheinen hier nach und nach." else "Gleich fertig.",
+                                        style = Type.small, color = Ink.ink2)
+                                }
+                            }
+                        } else {
+                            Text(plural(stats.analyzable, "Gegenstand wartet", "Gegenstände warten") + " auf die Analyse." +
+                                if (stats.trigger == "manual") " Sie startet nur auf Knopfdruck." else " Sie startet automatisch.",
+                                style = Type.small, color = Ink.ink)
+                            val cost = stats.estimatedCostUsd?.let { ", ca. " + String.format(Locale.GERMANY, "%.4f $", it) } ?: ""
+                            PrimaryButton(if (vm.busy) "Wird gestartet …" else "Jetzt analysieren (${stats.analyzable}$cost)",
+                                { if (!vm.busy) vm.analyzeNow { appVm.message(it) } }, Modifier.fillMaxWidth(),
+                                icon = Lucide.icon(Lucide.SPARKLES), height = 48.dp, enabled = !vm.busy)
+                        }
                     }
                 }
                 if (stats != null && stats.batchActiveItems > 0) item(key = "__batch") {
@@ -260,8 +300,9 @@ fun InboxScreen(nav: NavHostController, vm: InboxViewModel = hiltViewModel()) {
     }
 }
 
+/** Check a suggestion: edit, confirm or analyse again. Used by the inbox and the item screen. */
 @Composable
-private fun ReviewSheet(
+internal fun ReviewSheet(
     entry: InboxEntry,
     threshold: Double,
     onDismiss: () -> Unit,

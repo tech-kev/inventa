@@ -111,6 +111,8 @@ data class InboxStats(
     @SerialName("pause_reason") val pauseReason: String? = null,
     @SerialName("confirm_threshold") val confirmThreshold: Double = 0.85,
     @SerialName("batch_active_items") val batchActiveItems: Int = 0,
+    /** "Jetzt analysieren" was pressed or a run is in progress. */
+    val running: Boolean = false,
 )
 
 @Serializable

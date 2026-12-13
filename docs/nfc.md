@@ -10,7 +10,7 @@ Jeder Ort hat einen zufälligen `tag_token` (128 Bit, base62). Auf dem Tag steht
 
 Dieselbe URL steckt im QR-Code des Etiketts. Ohne Anmeldung verrät sie nichts: Der Browser landet beim Login, die App öffnet den Ort aus ihrem lokalen Spiegel.
 
-Seit App-Version 0.3.0 folgt als zweiter Record ein Android Application Record (`android.com:pkg`, Paket `de.techkev.inventa`). Hintergrund: Chrome meldet sich ebenfalls für `NDEF_DISCOVERED` mit http(s)-URLs. Mit nur der URL auf dem Tag konnte Android den Scan deshalb an den Browser geben statt an die App. Mit dem AAR öffnet Android immer Inventa, die App liest die URL dann aus dem Tag. Passt beides nicht auf den Tag, schreibt die App nur die URL. Andere Lesegeräte (iPhone, Handys ohne App) werten weiter nur den ersten Record aus; ein Android-Handy ohne Inventa schlägt wegen des AAR den Play Store vor.
+Seit App-Version 0.3.0 folgt als zweiter Record ein Android Application Record (`android.com:pkg`, Paket `de.techkev.inventa`). Hintergrund: Chrome meldet sich ebenfalls für `NDEF_DISCOVERED` mit http(s)-URLs. Mit nur der URL auf dem Tag konnte Android den Scan deshalb an den Browser geben statt an die App. Mit dem AAR öffnet Android immer Inventa, die App liest die URL dann aus dem Tag. Passt beides nicht auf den Tag, schreibt die App nur die URL. Ältere Tags ohne AAR ergänzt die App ab 0.4.1 beim Scan in der App automatisch: gleiche URL plus AAR, Schreibschutz bleibt wie er ist. Die erste Seite (TLV-Länge, Record-Header) schreibt sie zuletzt, ein abgebrochener Schreibvorgang hinterlässt also weiter die alte, lesbare URL. Andere Lesegeräte (iPhone, Handys ohne App) werten weiter nur den ersten Record aus; ein Android-Handy ohne Inventa schlägt wegen des AAR den Play Store vor.
 
 ## Unterstützte Tags
 

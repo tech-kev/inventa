@@ -14,7 +14,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class TagScan(val uid: String, val url: String?, val token: String?, val tag: Tag?)
+/** `hasAppRecord`: the tag carries Inventa's Android Application Record (opens the app, not the browser). */
+data class TagScan(val uid: String, val url: String?, val token: String?, val tag: Tag?, val hasAppRecord: Boolean = true)
 
 /**
  * NFC is active in every screen (reader mode while the activity is resumed).
@@ -80,15 +81,15 @@ class NfcController @Inject constructor() {
 
     fun parse(tag: Tag): TagScan {
         val uid = NtagWriter.uidHex(tag)
-        val url = runCatching {
+        val msg = runCatching {
             val ndef = Ndef.get(tag) ?: return@runCatching null
-            val msg = ndef.cachedNdefMessage ?: run {
+            ndef.cachedNdefMessage ?: run {
                 ndef.connect()
                 try { ndef.ndefMessage } finally { runCatching { ndef.close() } }
             }
-            msg?.records?.firstNotNullOfOrNull { r -> runCatching { r.toUri()?.toString() }.getOrNull() }
         }.getOrNull()
-        return TagScan(uid, url, TagUrl.token(url), tag)
+        val url = msg?.records?.firstNotNullOfOrNull { r -> runCatching { r.toUri()?.toString() }.getOrNull() }
+        return TagScan(uid, url, TagUrl.token(url), tag, hasAppRecord = msg?.let(NtagWriter::hasAppRecord) ?: false)
     }
 
     fun enable(activity: Activity) {
