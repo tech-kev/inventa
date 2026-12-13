@@ -32,6 +32,9 @@ data class PendingCounts(val changes: Int = 0, val photos: Int = 0) {
     val total get() = changes + photos
 }
 
+/** Badges in the bottom navigation. */
+data class NavCounts(val inbox: Int = 0, val unplaced: Int = 0, val checkedOut: Int = 0)
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     val prefs: AppPrefs,
@@ -49,6 +52,10 @@ class AppViewModel @Inject constructor(
 
     val pending = combine(repo.observeOutboxCount(), repo.observePendingUploads()) { c, p -> PendingCounts(c, p) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PendingCounts())
+
+    val navCounts = combine(repo.observeSuggested(), repo.observeUnplaced(), repo.observeCheckedOut()) { a, b, c ->
+        NavCounts(a.size, b.size, c.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NavCounts())
 
     init {
         viewModelScope.launch { nfc.scans.collect { handleScan(it) } }

@@ -128,8 +128,6 @@ class ItemViewModel @Inject constructor(
 
     fun checkout(reason: String) = viewModelScope.launch { repo.checkout(id.value, reason) }
 
-    fun checkin(move: Boolean, locationId: String?) = viewModelScope.launch { repo.checkin(id.value, locationId, move) }
-
     fun importPhotos(uris: List<Uri>, done: (Int) -> Unit) = viewModelScope.launch { done(photoImport.addToItem(id.value, uris)) }
 
     /** Online only: the server needs the item and its photo. */
@@ -165,7 +163,6 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var addPhoto by rememberSaveable { mutableStateOf(false) }
     var checkingOut by rememberSaveable { mutableStateOf(false) }
-    var checkingIn by rememberSaveable { mutableStateOf(false) }
     var reanalyzing by rememberSaveable { mutableStateOf(false) }
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         if (uris.isNotEmpty()) vm.importPhotos(uris) { n ->
@@ -236,12 +233,13 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                                 style = Type.caption, color = Ink.warnInk)
                         }
                     }
-                    PrimaryButton("Wieder einlagern", { checkingIn = true }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.PUT_BACK),
+                    PrimaryButton("Wieder einlagern", { nav.navigate(MoveRoute("checkin", it.id)) }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.PUT_BACK),
                         height = 48.dp)
                 }
             }
-            // Location
-            val leaf = it.locationId?.let { l -> catalog.locations[l] }
+            // Location; taken out: where it was before
+            val wasIn = it.checkedOutAt != null
+            val leaf = (if (wasIn) it.previousLocationId else it.locationId)?.let { l -> catalog.locations[l] }
             val type = leaf?.let { l -> catalog.type(l.typeId) }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.card)
@@ -254,7 +252,8 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(leaf?.let(::shortLabel) ?: "Ohne Ort", style = Type.h2, color = typeInk(type))
                     val parents = leaf?.let { l -> catalog.path(l.id).dropLast(1) }.orEmpty()
-                    Text(if (parents.isEmpty()) "Oberste Ebene" else parents.joinToString(" › ") { p -> shortLabel(p) },
+                    val where = if (parents.isEmpty()) "Oberste Ebene" else parents.joinToString(" › ") { p -> shortLabel(p) }
+                    Text(if (wasIn && leaf != null) "Vorher hier · $where" else where,
                         style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (leaf != null) Icon(Lucide.icon(Lucide.CHEVRON_RIGHT), contentDescription = null, tint = Ink.ink2, modifier = Modifier.size(20.dp))
@@ -324,11 +323,6 @@ fun ItemScreen(nav: NavHostController, id: String, vm: ItemViewModel = hiltViewM
             checkingOut = false
             vm.checkout(reason)
             appVm.message("Entnommen")
-        }
-        if (checkingIn) CheckinSheet(it, onDismiss = { checkingIn = false }) { move, locationId ->
-            checkingIn = false
-            vm.checkin(move, locationId)
-            appVm.message(if (move && locationId != null) "Eingelagert in ${catalog.pathLabel(locationId)}" else if (move) "Eingelagert, ohne Ort" else "Eingelagert")
         }
         if (reanalyzing) {
             var hint by rememberSaveable { mutableStateOf("") }

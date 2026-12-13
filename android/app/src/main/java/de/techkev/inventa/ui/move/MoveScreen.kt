@@ -50,6 +50,7 @@ import de.techkev.inventa.ui.components.LinkButton
 import de.techkev.inventa.ui.components.LocalCatalog
 import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.NfcCircle
+import de.techkev.inventa.ui.components.PrimaryButton
 import de.techkev.inventa.ui.components.RoundIconButton
 import de.techkev.inventa.ui.components.SearchRow
 import de.techkev.inventa.ui.components.StrongButton
@@ -91,14 +92,22 @@ class MoveViewModel @Inject constructor(
     var id = ""
         set(value) {
             field = value
-            if (kind == "item") itemId.value = value
+            if (kind != "location") itemId.value = value
         }
 
     fun moveTo(target: LocationEntity?) = viewModelScope.launch {
         try {
-            if (kind == "item") repo.moveItem(id, target?.id) else repo.moveLocation(id, target?.id)
+            when (kind) {
+                "checkin" -> repo.checkin(id, target?.id, move = true)
+                "item" -> repo.moveItem(id, target?.id)
+                else -> repo.moveLocation(id, target?.id)
+            }
             feedback.success()
-            _done.send(if (target == null) "Auf oberste Ebene verschoben" else "Verschoben nach ${shortLabel(target)}")
+            _done.send(when {
+                kind == "checkin" && target != null -> "Eingelagert in ${shortLabel(target)}"
+                target == null -> "Auf oberste Ebene verschoben"
+                else -> "Verschoben nach ${shortLabel(target)}"
+            })
         } catch (e: CycleException) {
             feedback.error()
             _done.send("!" + (e.message ?: "Nicht möglich"))
@@ -119,7 +128,10 @@ class MoveViewModel @Inject constructor(
     }
 }
 
-/** "Verschieben": scan the target (NFC any time, QR on demand) or pick it from the list. Both ways side by side. */
+/**
+ * "Verschieben" and "Einlagern": scan the target (NFC any time, QR on demand) or pick it from the list.
+ * Both ways side by side; putting a taken-out item back also offers its previous location in one tap.
+ */
 @Composable
 fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewModel = hiltViewModel()) {
     vm.kind = kind
@@ -166,6 +178,8 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
         "location" -> catalog.locations[id]?.let(::shortLabel).orEmpty()
         else -> movedItem?.let { catalog.title(it) }
     }
+    val checkin = kind == "checkin"
+    val previous = if (checkin) movedItem?.previousLocationId?.let { catalog.locations[it] } else null
     val rows = remember(tree, query, excluded) { filterTree(flattenTree(tree), query).filter { it.loc.id !in excluded } }
 
     val card = Ink.card
@@ -173,9 +187,14 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton(Lucide.icon(Lucide.BACK), "Abbrechen", { nav.popBackStack() })
             Column(Modifier.weight(1f)) {
-                Text("Verschieben nach …", style = Type.h2, color = Ink.ink)
+                Text(if (checkin) "Einlagern in …" else "Verschieben nach …", style = Type.h2, color = Ink.ink)
                 if (!subject.isNullOrBlank()) Text(subject, style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        // Shortcut: back where it was before. Outside the list, which keeps its scroll position when this appears.
+        if (previous != null) {
+            PrimaryButton("Zurück nach ${shortLabel(previous)}", { vm.moveTo(previous) },
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), icon = Lucide.icon(Lucide.PUT_BACK))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             // Way 1: scan the target.
@@ -185,7 +204,7 @@ fun MoveScreen(nav: NavHostController, kind: String, id: String, vm: MoveViewMod
                     Modifier.fillMaxWidth().softShadow(shape).clip(shape).background(Ink.card).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("Ziel-Tag scannen", style = Type.h2, color = Ink.ink)
+                    Text(if (checkin) "Tag oder QR-Code scannen" else "Ziel-Tag scannen", style = Type.h2, color = Ink.ink)
                     if (qr) {
                         CameraPermissionGate {
                             val camera = rememberCamera(onQr = { value ->

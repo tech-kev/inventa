@@ -28,7 +28,7 @@ Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](do
 - **Orte**: Baum mit Filter und Drag & Drop, Rechtsklick-Menü mit „Verschieben nach …“, Fotos per Drag & Drop hochladen (ein Foto = ein Gegenstand).
 - **Etiketten**: Ortsauswahl, Bogenvorlage, „Start bei Etikett“ und eine Live-Vorschau mit echten QR-Codes.
 - **Ohne Ort**: alle Gegenstände, die noch keinem Ort zugeordnet sind, mit „Einordnen“. Die Seitenleiste zeigt die Anzahl.
-- **Entnehmen und Einlagern**: Im Gegenstand-Panel (oder per Rechtsklick im Ort) „Entnehmen“ mit Grund, z. B. „Ausgeliehen“ oder „Reparatur“. Der Gegenstand bleibt seinem Ort zugeordnet. Die Seite **Entnommen** listet alles, was gerade nicht an seinem Platz ist, mit Grund, Person und Datum. „Einlagern“ legt ihn zurück an seinen Ort, „Anderswo …“ an einen anderen. In der Suche sind entnommene Gegenstände markiert.
+- **Entnehmen und Einlagern**: Im Gegenstand-Panel (oder per Rechtsklick im Ort) „Entnehmen“ mit Grund, z. B. „Ausgeliehen“ oder „Reparatur“. Der Gegenstand verlässt damit seinen Ort (er taucht dort nicht mehr auf), der bisherige Ort wird aber gemerkt und als „vorher in …“ angezeigt. Die Seite **Entnommen** listet alles, was gerade nicht an seinem Platz ist, mit Grund, Person und Datum. „Einlagern“ legt ihn zurück an den gemerkten Ort, „Anderswo …“ an einen anderen. In der Suche sind entnommene Gegenstände markiert.
 - **Neu identifizieren**: im Gegenstand-Panel, optional mit Hinweis für die KI. Der neue Vorschlag landet in der Inbox.
 
 | Entnommen | Gegenstand entnommen | Ohne Ort |
@@ -85,8 +85,9 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 - **Home:** Suchfeld mit Filter-Button (Bereich, Kategorie, Status, Zeitraum), darunter „Meine Orte“. Ein Ort öffnet seine Ebene mit Nummer, Tag-Status, „Gegenstände erfassen“, Unterorten und Inhalt. Die Suche dort gilt nur für diesen Ort und seine Unterorte. Über „+ Ort“ und „Unterort“ legst du Orte an und beschreibst gleich den NFC-Tag. Lange drücken verschiebt einen Ort oder Gegenstand, per Tag-Scan oder aus der Liste.
 - **Erfassen:** Tag anhalten, QR-Code scannen oder Ort aus der Liste wählen, dann fotografieren (4:3, Blitz Auto/An/Aus). Nach jedem Foto optional Notiz (Diktat über die Tastatur) und Menge, dann „Nächster Gegenstand“. Der Verlauf zeigt alles aus der laufenden Erfassung, dort kannst du nachbearbeiten und löschen. Fotos, Notizen und die offene Erfassung liegen sofort auf dem Gerät und überstehen auch einen Absturz. Funktioniert komplett offline.
 - Ein **unbekannter NFC-Tag** im Erfassen-Tab legt direkt einen neuen Ort an und beschreibt den Tag.
-- **Schnellzugriff** auf Home: **Inbox** (KI-Vorschläge prüfen, bearbeiten und bestätigen, „Alle mit hoher Sicherheit bestätigen“, „Jetzt analysieren“), **Ohne Ort** und **Entnommen**.
-- **Gegenstand:** Foto antippen öffnet die Vollbildansicht (wischen, mit zwei Fingern oder Doppeltipp zoomen, Hauptfoto festlegen, löschen). „Foto hinzufügen“ nimmt weitere Fotos mit der Kamera auf oder übernimmt sie aus der Galerie. Dazu „Entnehmen“ mit Grund, „Wieder einlagern“ und „Neu identifizieren“ mit optionalem Hinweis für die KI.
+- **Untere Navigation:** Home, **Inbox** (KI-Vorschläge prüfen, bearbeiten und bestätigen, „Alle mit hoher Sicherheit bestätigen“, „Jetzt analysieren“), Erfassen, **Ohne Ort** und **Entnommen**, jeweils mit Anzahl als Badge. Jeder Tab behält seinen eigenen Verlauf.
+- **Gegenstand:** Foto antippen öffnet die Vollbildansicht (wischen, mit zwei Fingern oder Doppeltipp zoomen, Hauptfoto festlegen, löschen). „Foto hinzufügen“ nimmt weitere Fotos mit der Kamera auf oder übernimmt sie aus der Galerie. Dazu „Entnehmen“ mit Grund, „Wieder einlagern“ und „Neu identifizieren“ mit optionalem Hinweis für die KI. Entnommene Gegenstände verlassen ihren Ort, die App zeigt „Vorher hier“ an.
+- **Einlagern:** „Zurück nach …“ legt den Gegenstand mit einem Tipp an den gemerkten Ort. Alternativ den NFC-Tag der Box anhalten, ihren QR-Code scannen oder den Ort aus der Liste wählen.
 - **Etikett drucken** im Menü eines Orts: PDF mit QR-Code, optional mit Unterorten und Startposition auf dem Bogen.
 - **Verwaltung** (Profil → Einstellungen, nur Admins): Basis-URL, KI (Modell, API-Key, Auslöser, Budget, Prompt, Kosten), Ort-Typen, Benutzer, Geräte, Backups und System mit Aktivität. Jeder kann dort sein Passwort ändern.
 - Inbox-Aktionen, „Neu identifizieren“, Etiketten und Verwaltung brauchen eine Verbindung zum Server, alles andere geht auch offline.
@@ -101,8 +102,8 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 | ![Filter](screenshots/app-filter.png) | ![Neuer Ort](screenshots/app-neuer-ort.png) | ![Verschieben](screenshots/app-verschieben.png) |
 | **Inbox** | **Entnommen** | **Gegenstand entnommen** |
 | ![Inbox in der App](screenshots/app-inbox.png) | ![Entnommen](screenshots/app-entnommen.png) | ![Entnommener Gegenstand](screenshots/app-gegenstand-entnommen.png) |
-| **Ohne Ort** | **Vollbild mit Zoom** | |
-| ![Ohne Ort](screenshots/app-ohne-ort.png) | ![Vollbild](screenshots/app-vollbild-zoom.png) | |
+| **Ohne Ort** | **Vollbild mit Zoom** | **Einlagern per Tag, QR oder Liste** |
+| ![Ohne Ort](screenshots/app-ohne-ort.png) | ![Vollbild](screenshots/app-vollbild-zoom.png) | ![Einlagern](screenshots/app-einlagern.png) |
 
 Release-Builds und die nötigen GitHub-Secrets: [docs/release-secrets.md](docs/release-secrets.md).
 

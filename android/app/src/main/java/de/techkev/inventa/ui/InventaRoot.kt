@@ -4,9 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,11 +42,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -98,7 +100,19 @@ fun TopBarActions(nav: NavHostController) {
     }
 }
 
-private data class Tab(val route: Any, val label: String, val icon: ImageVector)
+private data class Tab(val route: Any, val label: String, val icon: ImageVector, val count: (NavCounts) -> Int = { 0 })
+
+private val TABS = listOf(
+    Tab(HomeRoute, "Home", Lucide.icon(Lucide.HOME)),
+    Tab(InboxRoute, "Inbox", Lucide.icon(Lucide.SPARKLES)) { it.inbox },
+    Tab(CaptureRoute, "Erfassen", Lucide.icon(Lucide.CAMERA)),
+    Tab(UnplacedRoute, "Ohne Ort", Lucide.icon(Lucide.MAP_PIN_OFF)) { it.unplaced },
+    Tab(CheckedOutRoute, "Entnommen", Lucide.icon(Lucide.PACKAGE_OPEN)) { it.checkedOut },
+)
+
+/** The tab a back stack belongs to: its topmost tab root (Home is always at the bottom). */
+private fun tabOf(stack: List<NavBackStackEntry>): Tab =
+    stack.asReversed().firstNotNullOfOrNull { e -> TABS.firstOrNull { e.destination.hasRoute(it.route::class) } } ?: TABS[0]
 
 @Composable
 fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
@@ -129,7 +143,9 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
         }
         val backStack by nav.currentBackStackEntryAsState()
         val dest = backStack?.destination
-        val inCapture = dest?.hasRoute<CaptureRoute>() == true
+        val stack by nav.currentBackStack.collectAsStateWithLifecycle()
+        val currentTab = tabOf(stack)
+        val counts by vm.navCounts.collectAsStateWithLifecycle()
         val fullScreen = dest?.hasRoute<MoveRoute>() == true || dest?.hasRoute<PhotoViewerRoute>() == true ||
             dest?.hasRoute<AddPhotosRoute>() == true
         val showNav = !immersive.value && !fullScreen
@@ -154,22 +170,37 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                         tonalElevation = 0.dp,
                         modifier = Modifier.drawBehind { drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
                     ) {
-                        Spacer(Modifier.width(32.dp))
-                        val tabs = listOf(
-                            Tab(HomeRoute, "Home", Lucide.icon(Lucide.HOME)),
-                            Tab(CaptureRoute, "Erfassen", Lucide.icon(Lucide.CAMERA)),
-                        )
-                        for (tab in tabs) {
-                            val selected = if (tab.route == CaptureRoute) inCapture else !inCapture
+                        for (tab in TABS) {
+                            val selected = tab == currentTab
+                            val count = tab.count(counts)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    // Re-selecting Home goes back to its top level.
-                                    if (selected) { if (tab.route == HomeRoute) nav.popBackStack(HomeRoute, inclusive = false) }
+                                    // Re-selecting a tab goes back to its top level.
+                                    if (selected) nav.popBackStack(tab.route, inclusive = false)
                                     else nav.switchTab(tab.route)
                                 },
-                                label = { Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500)) },
-                                icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
+                                label = {
+                                    Text(tab.label, style = ts(12.sp, if (selected) FontWeight.W700 else FontWeight.W500), maxLines = 1,
+                                        softWrap = false)
+                                },
+                                icon = {
+                                    BadgedBox(badge = {
+                                        if (count > 0) {
+                                            val (bg, fg) = when (tab.route) {
+                                                InboxRoute -> Ink.accent to Color.White
+                                                CheckedOutRoute -> Ink.warnBg to Ink.warnInk
+                                                else -> Ink.chip to Ink.onChip
+                                            }
+                                            Badge(containerColor = bg, contentColor = fg) { Text(if (count > 99) "99+" else "$count") }
+                                        }
+                                    }) {
+                                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    }
+                                },
+                                modifier = Modifier.semantics {
+                                    if (count > 0) stateDescription = "$count"
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Ink.onTonal, unselectedIconColor = Ink.ink2,
                                     selectedTextColor = Ink.ink, unselectedTextColor = Ink.ink,
@@ -177,7 +208,6 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                                 ),
                             )
                         }
-                        Spacer(Modifier.width(32.dp))
                     }
                 }
             },
@@ -192,7 +222,8 @@ fun InventaRoot(vm: AppViewModel = hiltViewModel()) {
                     composable<MoveRoute> { val r = it.toRoute<MoveRoute>(); MoveScreen(nav, r.kind, r.id) }
                     composable<SettingsRoute> { SettingsScreen(nav) }
                     composable<InboxRoute> { InboxScreen(nav) }
-                    composable<ItemListRoute> { ItemListScreen(nav, it.toRoute<ItemListRoute>().mode) }
+                    composable<UnplacedRoute> { ItemListScreen(nav, "unplaced") }
+                    composable<CheckedOutRoute> { ItemListScreen(nav, "checked_out") }
                     composable<PhotoViewerRoute> { val r = it.toRoute<PhotoViewerRoute>(); PhotoViewerScreen(nav, r.itemId, r.index) }
                     composable<AddPhotosRoute> { AddPhotosScreen(nav, it.toRoute<AddPhotosRoute>().itemId) }
                     composable<AdminRoute> { AdminScreen(nav, it.toRoute<AdminRoute>().section) }

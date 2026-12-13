@@ -30,7 +30,7 @@ class Converters {
         SuggestionEntity::class, UserEntity::class, OutboxEntity::class, ItemSearchEntity::class,
         CaptureSessionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -66,6 +66,14 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** v4: taken-out items leave their location and remember the previous one. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `items` ADD COLUMN `previousLocationId` TEXT")
+        db.execSQL("UPDATE `items` SET `previousLocationId` = `locationId`, `locationId` = NULL WHERE `checkedOutAt` IS NOT NULL")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -73,6 +81,6 @@ object DatabaseModule {
     @Singleton
     fun db(@ApplicationContext context: Context): InventaDatabase =
         Room.databaseBuilder(context, InventaDatabase::class.java, "inventa.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
 }

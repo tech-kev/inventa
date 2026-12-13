@@ -96,7 +96,9 @@ class SyncTest {
         val out = repo.item(item.id)!!
         assertNotNull(out.checkedOutAt)
         assertEquals("Ausgeliehen an Nachbar", out.checkoutReason)
-        assertEquals(loc.id, out.locationId)
+        // Out of the location, which is remembered for putting it back.
+        assertNull(out.locationId)
+        assertEquals(loc.id, out.previousLocationId)
         // A later edit must not drop the pending checkout from the op.
         repo.updateItem(out.copy(name = "Bohrmaschine"))
         val data = Json.parseToJsonElement(db.outbox().get("item:${item.id}")!!.dataJson) as kotlinx.serialization.json.JsonObject
@@ -108,6 +110,7 @@ class SyncTest {
         val back = repo.item(item.id)!!
         assertNull(back.checkedOutAt)
         assertEquals(loc.id, back.locationId)
+        assertNull(back.previousLocationId)
         val after = Json.parseToJsonElement(db.outbox().get("item:${item.id}")!!.dataJson) as kotlinx.serialization.json.JsonObject
         assertEquals(kotlinx.serialization.json.JsonNull, after["checked_out_at"])
 

@@ -120,6 +120,7 @@ object Payloads {
         checkedOutAt = time(d.str("checked_out_at")),
         checkedOutBy = d.str("checked_out_by"),
         checkoutReason = d.str("checkout_reason") ?: "",
+        previousLocationId = d.str("previous_location_id"),
     )
 
     fun toPhoto(d: JsonObject, seq: Long, local: PhotoEntity?) = PhotoEntity(

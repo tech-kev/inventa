@@ -6,21 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import dagger.hilt.android.lifecycle.HiltViewModel
-import de.techkev.inventa.data.db.ItemEntity
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.ui.ItemRoute
 import de.techkev.inventa.ui.LocalAppVm
@@ -43,12 +37,10 @@ import de.techkev.inventa.ui.components.EmptyState
 import de.techkev.inventa.ui.components.ItemThumb
 import de.techkev.inventa.ui.components.LocalCatalog
 import de.techkev.inventa.ui.components.Lucide
-import de.techkev.inventa.ui.components.RoundIconButton
 import de.techkev.inventa.ui.components.TonalButton
 import de.techkev.inventa.ui.components.isAi
 import de.techkev.inventa.ui.components.plural
 import de.techkev.inventa.ui.components.relativeDays
-import de.techkev.inventa.ui.items.CheckinSheet
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import kotlinx.coroutines.flow.SharingStarted
@@ -75,12 +67,9 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
     val users by vm.users.collectAsStateWithLifecycle()
     val catalog = LocalCatalog.current
     val appVm = LocalAppVm.current
-    var checkingIn by remember { mutableStateOf<ItemEntity?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Lucide.icon(Lucide.BACK), "Zurück", { nav.popBackStack() })
-            Spacer(Modifier.width(4.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (checkedOutMode) "Entnommen" else "Ohne Ort", style = Type.h1, color = Ink.ink)
                 list?.let { Text(plural(it.size, "Gegenstand", "Gegenstände"), style = Type.caption, color = Ink.ink2) }
@@ -88,7 +77,7 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
         }
         Text(
             if (checkedOutMode) "Gegenstände, die gerade nicht an ihrem Ort sind." else "Gegenstände, die noch keinem Ort zugeordnet sind.",
-            style = Type.small, color = Ink.ink2, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            style = Type.small, color = Ink.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         val items = list ?: return@Column
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
@@ -112,7 +101,7 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
                                     item.checkedOutAt?.let { append(" · ${relativeDays(it)}") }
                                     item.checkedOutBy?.let { users[it] }?.let { append(" von $it") }
                                 }, style = Type.small, color = Ink.warnInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (item.locationId != null) "gehört in ${catalog.pathLabel(item.locationId)}" else "ohne festen Ort",
+                                Text(if (item.previousLocationId != null) "vorher in ${catalog.pathLabel(item.previousLocationId)}" else "ohne festen Ort",
                                     style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             } else {
                                 Text("${item.category.ifBlank { "Ohne Kategorie" }} · erfasst ${relativeDays(item.createdAt)}",
@@ -122,11 +111,12 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
                     }
                     if (checkedOutMode) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (item.locationId != null) TonalButton("Einlagern", {
+                            val back = item.previousLocationId?.takeIf { it in catalog.locations }
+                            if (back != null) TonalButton("Zurücklegen", {
                                 vm.checkin(item.id, false, null)
-                                appVm.message("Eingelagert in ${catalog.pathLabel(item.locationId)}")
+                                appVm.message("Eingelagert in ${catalog.pathLabel(back)}")
                             }, Modifier.weight(1f), icon = Lucide.icon(Lucide.PUT_BACK), height = 44.dp)
-                            TonalButton(if (item.locationId != null) "Anderswo …" else "Einlagern …", { checkingIn = item },
+                            TonalButton(if (back != null) "Anderswo …" else "Einlagern …", { nav.navigate(MoveRoute("checkin", item.id)) },
                                 Modifier.weight(1f), icon = Lucide.icon(Lucide.MOVE), height = 44.dp)
                         }
                     } else {
@@ -135,13 +125,6 @@ fun ItemListScreen(nav: NavHostController, mode: String, vm: ItemListViewModel =
                     }
                 }
             }
-        }
-    }
-    checkingIn?.let { item ->
-        CheckinSheet(item, onDismiss = { checkingIn = null }) { move, locationId ->
-            checkingIn = null
-            vm.checkin(item.id, move, locationId)
-            appVm.message(if (move && locationId != null) "Eingelagert in ${catalog.pathLabel(locationId)}" else if (move) "Eingelagert, ohne Ort" else "Eingelagert")
         }
     }
 }

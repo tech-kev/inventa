@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import de.techkev.inventa.data.db.InventaDatabase
 import de.techkev.inventa.data.db.MIGRATION_1_2
 import de.techkev.inventa.data.db.MIGRATION_2_3
+import de.techkev.inventa.data.db.MIGRATION_3_4
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -26,7 +27,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 class MigrationTest {
     @Test
-    fun migrate1To3KeepsDataAndAddsSessionsAndCheckout() = runBlocking {
+    fun migrate1To4KeepsDataAndAddsSessionsAndCheckout() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -50,11 +51,11 @@ class MigrationTest {
             raw.version = 1
         }
 
-        val db = Room.databaseBuilder(context, InventaDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(context, InventaDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).allowMainThreadQueries().build()
         try {
             assertEquals("Elektro", db.locations().get("l1")!!.name)
             assertNull(db.captureSessions().open())
-            assertEquals(3, db.openHelper.readableDatabase.version)
+            assertEquals(4, db.openHelper.readableDatabase.version)
             assertEquals(emptyList<Any>(), db.items().all().filter { it.checkedOutAt != null })
         } finally {
             db.close()

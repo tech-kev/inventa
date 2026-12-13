@@ -21,10 +21,8 @@ import de.techkev.inventa.ui.components.InventaSheet
 import de.techkev.inventa.ui.components.LabeledField
 import de.techkev.inventa.ui.components.LocalCatalog
 import de.techkev.inventa.ui.components.Lucide
-import de.techkev.inventa.ui.components.OutlineButton
 import de.techkev.inventa.ui.components.PrimaryButton
 import de.techkev.inventa.ui.components.SelectChip
-import de.techkev.inventa.ui.locations.LocationPickerSheet
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 
@@ -44,8 +42,9 @@ fun CheckoutSheet(item: ItemEntity, onDismiss: () -> Unit, onConfirm: (String) -
         ) {
             Text("Gegenstand entnehmen", style = Type.h1, color = Ink.ink)
             Text(
-                "„${catalog.title(item)}“ bleibt ${if (item.locationId != null) catalog.pathLabel(item.locationId) else "ohne Ort"} " +
-                    "zugeordnet und lässt sich später wieder einlagern.",
+                (if (item.locationId != null) "„${catalog.title(item)}“ kommt aus ${catalog.pathLabel(item.locationId)} heraus. "
+                else "„${catalog.title(item)}“ wird als entnommen markiert. ") +
+                    "Der bisherige Ort wird gemerkt, so lässt es sich später mit einem Tipp zurücklegen.",
                 style = Type.small, color = Ink.ink2,
             )
             LabeledField("Grund", reason, { reason = it.take(300) }, Modifier.fillMaxWidth(), placeholder = "z. B. Ausgeliehen an Nachbar")
@@ -53,34 +52,6 @@ fun CheckoutSheet(item: ItemEntity, onDismiss: () -> Unit, onConfirm: (String) -
                 CHECKOUT_REASONS.forEach { r -> SelectChip(r, reason == r) { reason = if (reason == r) "" else r } }
             }
             PrimaryButton("Entnehmen", { onConfirm(reason) }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.TAKE_OUT))
-        }
-    }
-}
-
-/** "Wieder einlagern": back to the old location in one tap, or pick another one. */
-@Composable
-fun CheckinSheet(item: ItemEntity, onDismiss: () -> Unit, onConfirm: (move: Boolean, locationId: String?) -> Unit) {
-    val catalog = LocalCatalog.current
-    var picking by rememberSaveable { mutableStateOf(false) }
-    if (picking) {
-        LocationPickerSheet("Einlagern in …", onDismiss = { picking = false }, onPick = { id ->
-            picking = false
-            onConfirm(true, id)
-        })
-        return
-    }
-    InventaSheet(onDismiss = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Wieder einlagern", style = Type.h1, color = Ink.ink)
-            Text("„${catalog.title(item)}“ kommt zurück an seinen Ort oder an einen anderen.", style = Type.small, color = Ink.ink2)
-            if (item.locationId != null) {
-                PrimaryButton("Zurück nach ${catalog.pathLabel(item.locationId)}", { onConfirm(false, null) }, Modifier.fillMaxWidth(),
-                    icon = Lucide.icon(Lucide.PUT_BACK))
-            }
-            OutlineButton("Anderer Ort …", { picking = true }, Modifier.fillMaxWidth(), icon = Lucide.icon(Lucide.MOVE))
         }
     }
 }

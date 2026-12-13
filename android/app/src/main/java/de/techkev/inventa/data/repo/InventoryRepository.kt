@@ -168,6 +168,10 @@ class InventoryRepository @Inject constructor(
                 items.upsert(it.copy(locationId = loc.parentId))
                 reindex(it.id)
             }
+            items.byPreviousLocation(id).forEach {
+                items.upsert(it.copy(previousLocationId = loc.parentId))
+                reindex(it.id)
+            }
             locations.delete(id)
             enqueue("location", id, "delete", JsonObject(emptyMap()), base(loc.seq))
         }
@@ -221,24 +225,30 @@ class InventoryRepository @Inject constructor(
         trigger.changed()
     }
 
-    /** "Entnehmen": the item stays assigned to its location and can be put back later. */
+    /** "Entnehmen": the item leaves its location; the old one is remembered for putting it back. */
     suspend fun checkout(id: String, reason: String) {
         db.withTransaction {
             val current = items.get(id) ?: return@withTransaction
-            val row = current.copy(checkedOutAt = current.checkedOutAt ?: System.currentTimeMillis(), checkedOutBy = userId(),
-                checkoutReason = reason.trim().replace(Regex("\\s+"), " ").take(300), updatedAt = System.currentTimeMillis())
+            val out = current.checkedOutAt != null
+            val row = current.copy(checkedOutAt = current.checkedOutAt ?: System.currentTimeMillis(),
+                checkedOutBy = if (out) current.checkedOutBy else userId(),
+                checkoutReason = reason.trim().replace(Regex("\\s+"), " ").take(300),
+                locationId = null, previousLocationId = if (out) current.previousLocationId else current.locationId,
+                updatedAt = System.currentTimeMillis())
             items.upsert(row)
             enqueue("item", row.id, "upsert", Payloads.item(row, checkout = true), base(current.seq))
+            reindex(row.id)
         }
         trigger.changed()
     }
 
-    /** "Wieder einlagern" into its old location, or into `locationId` when `move` is set. */
+    /** "Wieder einlagern" where it was before, or into `locationId` when `move` is set. */
     suspend fun checkin(id: String, locationId: String? = null, move: Boolean = false) {
         db.withTransaction {
             val current = items.get(id) ?: return@withTransaction
-            val row = current.copy(checkedOutAt = null, checkedOutBy = null, checkoutReason = "",
-                locationId = if (move) locationId else current.locationId, updatedAt = System.currentTimeMillis())
+            val back = current.previousLocationId?.takeIf { locations.get(it) != null }
+            val row = current.copy(checkedOutAt = null, checkedOutBy = null, checkoutReason = "", previousLocationId = null,
+                locationId = if (move) locationId else back, updatedAt = System.currentTimeMillis())
             items.upsert(row)
             enqueue("item", row.id, "upsert", Payloads.item(row, checkout = true), base(current.seq))
             reindex(row.id)
@@ -248,7 +258,9 @@ class InventoryRepository @Inject constructor(
 
     suspend fun moveItem(id: String, locationId: String?) {
         val item = items.get(id) ?: return
-        updateItem(item.copy(locationId = locationId))
+        // Moving a taken-out item somewhere puts it back there.
+        if (item.checkedOutAt != null && locationId != null) checkin(id, locationId, move = true)
+        else updateItem(item.copy(locationId = locationId))
     }
 
     suspend fun deleteItem(id: String) {
@@ -328,7 +340,8 @@ class InventoryRepository @Inject constructor(
         val search = db.search()
         search.delete(itemId)
         val item = items.get(itemId) ?: return
-        val pathText = path(item.locationId).joinToString(" ") { "${it.name} ${de.techkev.inventa.core.formatNumber(it.number)}" }
+        // Taken-out items stay findable by the place they came from.
+        val pathText = path(item.locationId ?: item.previousLocationId).joinToString(" ") { "${it.name} ${de.techkev.inventa.core.formatNumber(it.number)}" }
         val body = listOf(item.description, item.category, item.tags.joinToString(" "), item.synonyms.joinToString(" "),
             item.userNote, pathText).joinToString(" ")
         search.insert(ItemSearchEntity(itemId = itemId, name = item.name, body = body))

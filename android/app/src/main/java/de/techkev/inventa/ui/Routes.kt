@@ -9,11 +9,13 @@ import kotlinx.serialization.Serializable
 @Serializable object HomeRoute
 @Serializable data class LocationRoute(val id: String)
 @Serializable data class ItemRoute(val id: String)
+/** `kind`: "item", "location" or "checkin" (put a taken-out item back). */
 @Serializable data class MoveRoute(val kind: String, val id: String)
 @Serializable object SettingsRoute
+/** Tabs "Inbox", "Ohne Ort" and "Entnommen". Separate routes, so each tab keeps its own back stack. */
 @Serializable object InboxRoute
-/** "unplaced" (Ohne Ort) or "checked_out" (Entnommen). */
-@Serializable data class ItemListRoute(val mode: String)
+@Serializable object UnplacedRoute
+@Serializable object CheckedOutRoute
 @Serializable data class PhotoViewerRoute(val itemId: String, val index: Int = 0)
 @Serializable data class AddPhotosRoute(val itemId: String)
 /** Administration (admins): one section per screen, "" = overview. */

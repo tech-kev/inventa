@@ -91,6 +91,9 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE locationId = :locationId")
     suspend fun byLocation(locationId: String): List<ItemEntity>
 
+    @Query("SELECT * FROM items WHERE previousLocationId = :locationId")
+    suspend fun byPreviousLocation(locationId: String): List<ItemEntity>
+
     @Query("SELECT * FROM items ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ItemEntity>>
 

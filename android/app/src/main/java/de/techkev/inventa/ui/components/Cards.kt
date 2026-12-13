@@ -316,7 +316,10 @@ fun CheckedOutBadge(reason: String, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ResultRow(item: ItemEntity, catalog: CatalogSnapshot, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    val leaf = catalog.path(item.locationId).lastOrNull()
+    // Taken out: show where it was before.
+    val wasIn = if (item.checkedOutAt != null) item.previousLocationId else null
+    val locId = item.locationId ?: wasIn
+    val leaf = catalog.path(locId).lastOrNull()
     val locColor = typeInk(leaf?.let { catalog.type(it.typeId) })
     Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(Ink.card)
@@ -331,7 +334,11 @@ fun ResultRow(item: ItemEntity, catalog: CatalogSnapshot, onClick: () -> Unit, o
                 overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(locColor))
-                Text(if (item.locationId == null) "Ohne Ort" else catalog.shortPath(item.locationId), style = Type.captionSemi,
+                Text(when {
+                    item.locationId != null -> catalog.shortPath(item.locationId)
+                    wasIn != null -> "vorher in ${catalog.shortPath(wasIn)}"
+                    else -> "Ohne Ort"
+                }, style = Type.captionSemi,
                     color = locColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (item.checkedOutAt != null) CheckedOutBadge(item.checkoutReason)
