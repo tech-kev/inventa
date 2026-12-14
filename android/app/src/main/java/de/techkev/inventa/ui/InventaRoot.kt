@@ -2,15 +2,14 @@ package de.techkev.inventa.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -57,7 +56,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -124,9 +122,10 @@ fun isTopScreen(): Boolean {
 
 // --- motion -------------------------------------------------------------------------
 // Forward: the new screen slides in from the right over the old one, which drifts a
-// little to the left (like Android's own activity transition). Back (button or the
-// predictive back gesture, which scrubs through the same transition): the top screen
-// shrinks into a card and fades, the one below slides back in. Tabs fade through.
+// little to the left. Back is the mirror image, left to right: the top screen slides
+// out to the right, the one below comes back from the left. The predictive back
+// gesture scrubs through the same transition, so the screen follows the finger.
+// Tabs fade through.
 
 private const val NAV_MS = 320
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -136,8 +135,11 @@ private fun <T> navTween(ms: Int = NAV_MS, delay: Int = 0) = tween<T>(ms, delay,
 private val pushIn = slideInHorizontally(navTween()) { it / 4 } + fadeIn(navTween(NAV_MS / 2))
 private val pushOut = slideOutHorizontally(navTween()) { -it / 10 } + fadeOut(navTween(), targetAlpha = 0.6f)
 private val popIn = slideInHorizontally(navTween()) { -it / 10 } + fadeIn(navTween(), initialAlpha = 0.6f)
-private val popOut = scaleOut(navTween(), targetScale = 0.9f) + slideOutHorizontally(navTween()) { it / 12 } +
-    fadeOut(navTween(NAV_MS / 2, delay = NAV_MS / 2))
+private val popOut = slideOutHorizontally(navTween()) { it }
+// The back gesture already reports eased progress; linear keeps the screen under the finger.
+private val gestureIn = slideInHorizontally(tween(NAV_MS, easing = LinearEasing)) { -it / 10 } +
+    fadeIn(tween(NAV_MS, easing = LinearEasing), initialAlpha = 0.6f)
+private val gestureOut = slideOutHorizontally(tween(NAV_MS, easing = LinearEasing)) { it }
 private val tabIn = fadeIn(tween(210, 90, LinearOutSlowInEasing)) + scaleIn(tween(210, 90, LinearOutSlowInEasing), initialScale = 0.96f)
 private val tabOut = fadeOut(tween(90, easing = FastOutLinearInEasing))
 
@@ -152,17 +154,15 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() = ta
 private val LocalBarSpace = compositionLocalOf { 0.dp }
 
 /**
- * Every screen gets an opaque background (screens overlap while they move) and,
- * on its way out, rounded corners so it shrinks like a card. Normal screens keep
- * the space of the bottom bar free, full-screen ones go under it.
+ * Every screen gets an opaque background (screens overlap while they move). Normal
+ * screens keep the space of the bottom bar free, full-screen ones go under it.
  */
 private inline fun <reified T : Any> NavGraphBuilder.screen(
     fullScreen: Boolean = false,
     noinline content: @Composable (NavBackStackEntry) -> Unit,
 ) = composable<T> { entry ->
-    val leaving = transition.targetState == EnterExitState.PostExit
     Box(
-        Modifier.fillMaxSize().clip(if (leaving) RoundedCornerShape(28.dp) else RectangleShape).background(Ink.bg)
+        Modifier.fillMaxSize().background(Ink.bg)
             .padding(bottom = if (fullScreen) 0.dp else LocalBarSpace.current),
     ) { content(entry) }
 }
@@ -316,6 +316,9 @@ private fun MainScaffold(vm: AppViewModel, nav: NavHostController, snackbar: Sna
                 exitTransition = { if (isTabSwitch()) tabOut else pushOut },
                 popEnterTransition = { popIn },
                 popExitTransition = { popOut },
+                // Without these the library shrinks the screen during the back gesture instead.
+                predictivePopEnterTransition = { gestureIn },
+                predictivePopExitTransition = { gestureOut },
             ) {
                 screen<HomeRoute> { HomeScreen(nav) }
                 screen<LocationRoute> { LocationScreen(nav) }

@@ -93,7 +93,7 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 - **Einlagern:** „Zurücklegen“ in der Liste (mit Rückfrage) oder „Zurück nach …“ legt den Gegenstand an den gemerkten Ort. Alternativ den NFC-Tag der Box anhalten, ihren QR-Code scannen oder den Ort aus der Liste wählen.
 - **Etikett drucken** im Menü eines Orts: PDF mit QR-Code, optional mit Unterorten und Startposition auf dem Bogen.
 - **Papierkorb** (Profil → Papierkorb): gelöschte Gegenstände und Orte wiederherstellen oder endgültig löschen. Braucht eine Verbindung zum Server.
-- **Zurück:** Die Android-Zurück-Geste funktioniert überall, auch aus Vollbild, Kamera, QR-Scan und Sheets heraus, mit Predictive Back (der Screen schrumpft beim Wischen und gibt den Blick auf den vorigen frei).
+- **Zurück:** Die Android-Zurück-Geste funktioniert überall, auch aus Vollbild, Kamera, QR-Scan und Sheets heraus, mit Predictive Back: Vorwärts schiebt sich der neue Screen von rechts herein, zurück geht es spiegelbildlich nach rechts hinaus, beim Wischen folgt der Screen dem Finger.
 - **Verwaltung** (Profil → Einstellungen, nur Admins): Basis-URL, KI (Modell, API-Key, Auslöser, Budget, Prompt, Kosten), Ort-Typen, Benutzer, Geräte, Backups und System mit Aktivität. Jeder kann dort sein Passwort ändern.
 - Inbox-Aktionen, „Neu identifizieren“, Etiketten und Verwaltung brauchen eine Verbindung zum Server, alles andere geht auch offline.
 - Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler), das Profil führt zu den Einstellungen.
