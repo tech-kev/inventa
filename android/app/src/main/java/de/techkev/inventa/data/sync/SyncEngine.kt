@@ -58,7 +58,7 @@ class SyncEngine @Inject constructor(
     /** Display name, role, base URL and NFC policy can change on the server. */
     private suspend fun refreshProfile() {
         val me = api.me()
-        prefs.updateProfile(me.user.displayName, me.user.role, me.baseUrl, me.nfcWriteProtect)
+        prefs.updateProfile(me.user.displayName, me.user.role, me.baseUrl, me.nfcWriteProtect, me.nfcPasswordHex, me.nfcPackHex)
     }
 
     // --- push -------------------------------------------------------------------

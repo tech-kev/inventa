@@ -105,7 +105,7 @@ class FakeServer : InventaApi {
 
     override suspend fun me(): MeResponse {
         check()
-        return MeResponse(UserDto("u1", "admin", "Admin", "admin"), "d1", "https://inventa.example.org", true)
+        return MeResponse(UserDto("u1", "admin", "Admin", "admin"), "d1", "https://inventa.example.org", true, "A1B2C3D4", "4956")
     }
 
     override suspend fun downloadPhoto(id: String, variant: String): ResponseBody {

@@ -6,6 +6,7 @@ import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
 import de.techkev.inventa.BuildConfig
+import de.techkev.inventa.data.prefs.AppSettings
 import java.io.IOException
 
 class NfcWriteException(message: String) : IOException(message)
@@ -41,12 +42,20 @@ object NtagWriter {
 
     fun hex(s: String): ByteArray = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
+    /** Server-wide (PWD, PACK), or null before the first sync with a server that has one. */
+    fun serverPassword(settings: AppSettings): Pair<ByteArray, ByteArray>? {
+        val pwd = settings.nfcPasswordHex ?: return null
+        val pack = settings.nfcPackHex ?: return null
+        return hex(pwd) to hex(pack)
+    }
+
     /**
      * @param password new PWD (4 bytes) or null to write without protection
      * @param pack PACK (2 bytes) returned on successful authentication
-     * @param currentPassword password of the tag's current content, needed if it is protected
+     * @param currentPasswords candidates for the tag's current password, tried in order and
+     *   only evaluated if the tag is protected
      */
-    fun write(tag: Tag, url: String, password: ByteArray?, pack: ByteArray?, currentPassword: ByteArray?): WriteResult {
+    fun write(tag: Tag, url: String, password: ByteArray?, pack: ByteArray?, currentPasswords: Sequence<ByteArray>): WriteResult {
         val nfcA = NfcA.get(tag) ?: return writeGenericNdef(tag, url)
         nfcA.connect()
         try {
@@ -60,11 +69,8 @@ object NtagWriter {
             val access = cfg[4].toInt() and 0xFF
             val isProtected = auth0 <= chip.cfgPage + 3
             if (access and ACCESS_PROT != 0) throw NfcWriteException("Dieser Tag ist auch gegen Lesen geschützt und wurde nicht von Inventa eingerichtet.")
-            if (isProtected) {
-                if (currentPassword == null) {
-                    throw NfcWriteException("Der Tag ist schreibgeschützt und das Passwort ist unbekannt. Bitte mit Verbindung zum Server erneut versuchen.")
-                }
-                authenticate(nfcA, currentPassword, pack)
+            if (isProtected && !authenticateAny(nfcA, currentPasswords, pack)) {
+                throw NfcWriteException("Der Tag ist schreibgeschützt und das Passwort ist unbekannt. Bitte mit Verbindung zum Server erneut versuchen.")
             }
 
             ensureCapabilityContainer(nfcA, chip)
@@ -100,7 +106,7 @@ object NtagWriter {
      * Rewrites the same URL plus the app record; protection stays as it is.
      * @return false if the record does not fit or the tag cannot be written
      */
-    fun addAppRecord(tag: Tag, url: String, password: ByteArray?, pack: ByteArray?): Boolean {
+    fun addAppRecord(tag: Tag, url: String, passwords: Sequence<ByteArray>, pack: ByteArray?): Boolean {
         val nfcA = NfcA.get(tag)
         val chip = nfcA?.let {
             it.connect()
@@ -123,10 +129,7 @@ object NtagWriter {
         try {
             if (ndefBytes(url, capacityOf(chip)).size != ndefMessage(url).toByteArray().size) return false
             val cfg = read(nfcA, chip.cfgPage)
-            if (cfg[3].toInt() and 0xFF <= chip.cfgPage + 3) {
-                if (password == null) return false
-                authenticate(nfcA, password, pack)
-            }
+            if (cfg[3].toInt() and 0xFF <= chip.cfgPage + 3 && !authenticateAny(nfcA, passwords, pack)) return false
             writeNdef(nfcA, chip, url)
             verify(nfcA, chip, url)
             return true
@@ -185,6 +188,24 @@ object NtagWriter {
         if (r.size < 2 || (expectedPack != null && (r[0] != expectedPack[0] || r[1] != expectedPack[1]))) {
             throw NfcWriteException("Passwort wurde vom Tag abgelehnt.")
         }
+    }
+
+    /**
+     * Tries the candidates in order. A rejected password puts the tag back to IDLE,
+     * so the connection is re-established before the next one (AUTHLIM is 0, no lockout).
+     */
+    private fun authenticateAny(nfcA: NfcA, passwords: Sequence<ByteArray>, pack: ByteArray?): Boolean {
+        var first = true
+        for (pwd in passwords) {
+            if (!first) {
+                runCatching { nfcA.close() }
+                nfcA.connect()
+                nfcA.timeout = 1000
+            }
+            first = false
+            if (runCatching { authenticate(nfcA, pwd, pack) }.isSuccess) return true
+        }
+        return false
     }
 
     private fun ensureCapabilityContainer(nfcA: NfcA, chip: Chip) {

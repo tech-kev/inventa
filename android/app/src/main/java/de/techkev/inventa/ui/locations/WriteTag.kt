@@ -18,7 +18,9 @@ import de.techkev.inventa.nfc.NtagWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Writing the tag URL (and the password protection) to an NTAG for one location. */
@@ -70,11 +72,25 @@ class WriteTagViewModel @Inject constructor(
         }
     }
 
-    private suspend fun password(token: String?, local: LocationEntity?): Pair<ByteArray, ByteArray>? {
-        local?.nfcPasswordHex?.let { pwd -> local.nfcPackHex?.let { return NtagWriter.hex(pwd) to NtagWriter.hex(it) } }
-        token ?: return null
-        // Derived from the token on the server, so this also works for locations not yet synced.
-        return runCatching { api.nfcPassword(token) }.getOrNull()?.let { NtagWriter.hex(it.passwordHex) to NtagWriter.hex(it.packHex) }
+    /**
+     * Passwords a protected tag may carry, in this order: the server-wide one, then the
+     * per-tag one used before it (from the synced location, else asked from the server).
+     * Lazy: nothing is fetched unless the tag turns out to be protected.
+     */
+    private suspend fun currentPasswords(token: String?): Sequence<ByteArray> {
+        val server = NtagWriter.serverPassword(prefs.settings.value)?.first
+        val legacy = token?.let { repo.locationByToken(it) }?.nfcPasswordHex
+        return sequence {
+            server?.let { yield(it) }
+            token ?: return@sequence
+            if (legacy != null) {
+                yield(NtagWriter.hex(legacy))
+            } else {
+                // Consumed on the IO thread while the tag is held, so keep the wait short.
+                runBlocking { withTimeoutOrNull(3_000) { runCatching { api.nfcPassword(token) }.getOrNull() } }
+                    ?.let { yield(NtagWriter.hex(it.passwordHex)) }
+            }
+        }
     }
 
     private suspend fun write(tag: Tag, currentToken: String?) {
@@ -83,12 +99,15 @@ class WriteTagViewModel @Inject constructor(
         val session = prefs.session.value
         val base = session.baseUrl.ifBlank { session.serverUrl }
         val url = TagUrl.build(base, loc.tagToken)
-        val protect = prefs.settings.value.nfcWriteProtect
-        val newPwd = if (protect) password(loc.tagToken, loc) else null
-        val currentPwd = currentToken?.let { password(it, repo.locationByToken(it)) }
+        val settings = prefs.settings.value
+        val protect = settings.nfcWriteProtect
+        // Unknown only before the first sync with a server from v0.5.3: then written unprotected, protected later.
+        val serverPwd = NtagWriter.serverPassword(settings)
+        val newPwd = if (protect) serverPwd else null
+        val current = currentPasswords(currentToken)
         try {
             val result = withContext(Dispatchers.IO) {
-                NtagWriter.write(tag, url, newPwd?.first, newPwd?.second ?: currentPwd?.second, currentPwd?.first)
+                NtagWriter.write(tag, url, newPwd?.first, serverPwd?.second, current)
             }
             val pending = protect && !result.protected
             repo.assignNfcUid(loc.id, result.uid, protectPending = pending)

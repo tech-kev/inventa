@@ -32,6 +32,9 @@ data class MeResponse(
     @SerialName("device_id") val deviceId: String? = null,
     @SerialName("base_url") val baseUrl: String = "",
     @SerialName("nfc_write_protect") val nfcWriteProtect: Boolean = true,
+    /** Server-wide tag password; missing on servers before v0.5.3. */
+    @SerialName("nfc_password_hex") val nfcPasswordHex: String? = null,
+    @SerialName("nfc_pack_hex") val nfcPackHex: String? = null,
 )
 
 @Serializable

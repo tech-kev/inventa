@@ -46,6 +46,9 @@ data class AppSettings(
     val photosWifiOnly: Boolean = true,
     /** Mirrors the server setting; refreshed on every sync. */
     val nfcWriteProtect: Boolean = true,
+    /** Server-wide tag password (PWD, PACK), kept so tags can be protected offline. */
+    val nfcPasswordHex: String? = null,
+    val nfcPackHex: String? = null,
 )
 
 @Singleton
@@ -65,6 +68,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val lastSync = longPreferencesKey("last_sync")
         val wifiOnly = booleanPreferencesKey("photos_wifi_only")
         val nfcProtect = booleanPreferencesKey("nfc_write_protect")
+        val nfcPassword = stringPreferencesKey("nfc_password_hex")
+        val nfcPack = stringPreferencesKey("nfc_pack_hex")
         val flash = stringPreferencesKey("camera_flash")
     }
 
@@ -81,7 +86,8 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     }.stateIn(scope, SharingStarted.Eagerly, runBlocking { readSession() })
 
     val settings: StateFlow<AppSettings> = store.data.map { p ->
-        AppSettings(photosWifiOnly = p[K.wifiOnly] ?: true, nfcWriteProtect = p[K.nfcProtect] ?: true)
+        AppSettings(photosWifiOnly = p[K.wifiOnly] ?: true, nfcWriteProtect = p[K.nfcProtect] ?: true,
+            nfcPasswordHex = p[K.nfcPassword], nfcPackHex = p[K.nfcPack])
     }.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     val lastSync = store.data.map { it[K.lastSync] }
@@ -113,9 +119,17 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
-    suspend fun updateProfile(displayName: String, role: String, baseUrl: String, nfcWriteProtect: Boolean) {
+    suspend fun updateProfile(displayName: String, role: String, baseUrl: String, nfcWriteProtect: Boolean,
+                              nfcPasswordHex: String? = null, nfcPackHex: String? = null) {
         store.edit {
             it[K.nfcProtect] = nfcWriteProtect
+            if (nfcPasswordHex != null && nfcPackHex != null) {
+                it[K.nfcPassword] = nfcPasswordHex
+                it[K.nfcPack] = nfcPackHex
+            } else {
+                it.remove(K.nfcPassword)
+                it.remove(K.nfcPack)
+            }
             it[K.displayName] = displayName
             it[K.role] = role
             it[K.baseUrl] = baseUrl

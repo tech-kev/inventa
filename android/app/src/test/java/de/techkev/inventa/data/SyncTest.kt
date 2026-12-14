@@ -11,7 +11,9 @@ import de.techkev.inventa.data.repo.CycleException
 import de.techkev.inventa.data.repo.InventoryRepository
 import de.techkev.inventa.data.repo.PhotoFiles
 import de.techkev.inventa.data.sync.SyncEngine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
@@ -270,5 +272,13 @@ class SyncTest {
         assertEquals("04AABBCC", repo.location(b.id)!!.nfcUid)
         assertTrue(repo.location(b.id)!!.protectPending)
         assertNotNull(repo.locationByNfcUid("04AABBCC"))
+    }
+
+    @Test
+    fun syncKeepsServerWideNfcPassword() = runBlocking {
+        engine.sync()
+        val settings = withTimeout(5_000) { prefs.settings.first { it.nfcPasswordHex != null } }
+        assertEquals("A1B2C3D4", settings.nfcPasswordHex)
+        assertEquals("4956", settings.nfcPackHex)
     }
 }

@@ -84,23 +84,22 @@ class AppViewModel @Inject constructor(
         repo.markVisited(loc.id)
         _events.send(AppEvent.OpenLocation(loc.id))
         val tag = scan.tag
+        val serverPwd = NtagWriter.serverPassword(prefs.settings.value)
         // Written before v0.3.0: add the app record while the tag is still held, so it opens Inventa
         // instead of the browser from now on. One attempt per tag and app start.
         if (tag != null && !scan.hasAppRecord && scan.url != null && scan.token == loc.tagToken && upgradeTried.add(scan.uid)) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    NtagWriter.addAppRecord(tag, scan.url, loc.nfcPasswordHex?.let(NtagWriter::hex), loc.nfcPackHex?.let(NtagWriter::hex))
+                    val passwords = listOfNotNull(serverPwd?.first, loc.nfcPasswordHex?.let(NtagWriter::hex)).asSequence()
+                    NtagWriter.addAppRecord(tag, scan.url, passwords, serverPwd?.second)
                 }.getOrDefault(false)
             }
             if (ok) _events.send(AppEvent.Message("Tag aktualisiert: Er öffnet jetzt direkt die App statt des Browsers."))
         }
-        // Written offline without protection: add it now that the password is known.
-        if (tag != null && loc.protectPending && loc.nfcPasswordHex != null && loc.nfcPackHex != null &&
-            prefs.settings.value.nfcWriteProtect
-        ) {
+        // Written without protection because the password was not known yet: add it now.
+        if (tag != null && loc.protectPending && serverPwd != null && prefs.settings.value.nfcWriteProtect) {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { NtagWriter.protect(tag, NtagWriter.hex(loc.nfcPasswordHex), NtagWriter.hex(loc.nfcPackHex)) }
-                    .getOrDefault(false)
+                runCatching { NtagWriter.protect(tag, serverPwd.first, serverPwd.second) }.getOrDefault(false)
             }
             if (ok) repo.setProtectPending(loc.id, false)
         }
