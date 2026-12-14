@@ -40,6 +40,8 @@ export interface Settings {
   label_custom: LabelLayout
   label_templates: Record<string, LabelLayout & { name: string }>
   nfc_write_protect: boolean
+  /** Read-only, derived from the app secret. */
+  nfc_password_hex: string
   backup_keep: number
   trash_days: number
   backup_hour: number
