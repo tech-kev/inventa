@@ -64,11 +64,11 @@ MAX_FUTURE = timedelta(minutes=5)
 
 
 def location_sync_out(loc: Location) -> dict:
-    """Locations for the app carry the NTAG password, so protected tags can be
-    rewritten offline. Only authenticated devices ever receive this."""
+    """Locations for the app carry the legacy per-tag NTAG password, so tags
+    protected with it can be rewritten offline. Only authenticated devices ever receive this."""
     return {
         **location_out(loc),
-        "nfc_password_hex": security.nfc_password(loc.tag_token).hex().upper(),
+        "nfc_password_hex": security.legacy_nfc_password(loc.tag_token).hex().upper(),
         "nfc_pack_hex": security.NFC_PACK.hex().upper(),
     }
 

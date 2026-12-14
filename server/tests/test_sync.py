@@ -199,5 +199,5 @@ def test_pull_includes_nfc_password_for_locations(device, client):
     loc = client.post("/api/locations", json={"name": "Box"}).json()
     changes, _ = pull_all(device)
     data = next(c for c in changes if c["id"] == loc["id"])["data"]
-    expected = client.get(f"/api/locations/{loc['id']}/nfc").json()["password_hex"]
+    expected = client.get(f"/api/locations/{loc['id']}/nfc").json()["legacy_password_hex"]
     assert data["nfc_password_hex"] == expected and len(data["nfc_pack_hex"]) == 4

@@ -92,8 +92,15 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
-def nfc_password(tag_token: str) -> bytes:
-    """NTAG21x PWD: first 4 bytes of HMAC-SHA256(app secret, tag_token)."""
+def nfc_password() -> bytes:
+    """NTAG21x PWD (4 bytes), one for the whole server. Derived from the app
+    secret, so it never changes and the app can keep it for offline writes."""
+    return _derive(b"inventa-nfc-password", 4)
+
+
+def legacy_nfc_password(tag_token: str) -> bytes:
+    """Per-tag PWD used before the server-wide one: first 4 bytes of
+    HMAC-SHA256(app secret, tag_token). Still needed to open tags written back then."""
     return hmac.new(app_secret(), tag_token.encode(), hashlib.sha256).digest()[:4]
 
 

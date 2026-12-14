@@ -145,6 +145,9 @@ def me(principal: auth.Principal = Depends(auth.current), db: Session = Depends(
         "device_id": principal.device.id if principal.device else None,
         "base_url": st.public_base_url(db),
         "nfc_write_protect": bool(st.get(db, "nfc_write_protect")),
+        # Server-wide NTAG password; the app keeps it, so it can protect tags offline.
+        "nfc_password_hex": security.nfc_password().hex().upper(),
+        "nfc_pack_hex": security.NFC_PACK.hex().upper(),
         "max_upload_mb": int(st.get(db, "max_upload_mb") or 25),
     }
 

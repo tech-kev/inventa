@@ -76,7 +76,8 @@ def _nfc_info(db: Session, loc: Location) -> dict:
         "url": tag_url(db, loc.tag_token),
         "write_protect": bool(st.get(db, "nfc_write_protect")),
         # NTAG21x PWD (4 bytes) and PACK (2 bytes), hex. Only for authenticated apps.
-        "password_hex": security.nfc_password(loc.tag_token).hex().upper(),
+        "password_hex": security.nfc_password().hex().upper(),
+        "legacy_password_hex": security.legacy_nfc_password(loc.tag_token).hex().upper(),
         "pack_hex": security.NFC_PACK.hex().upper(),
     }
 
@@ -88,14 +89,16 @@ def nfc_info(loc_id: str, _: auth.Principal = Depends(auth.current), db: Session
 
 @router.get("/api/nfc/password")
 def nfc_password_for_token(token: str, _: auth.Principal = Depends(auth.current), db: Session = Depends(get_db)):
-    """Password of a tag that carries `token` – needed to rewrite a protected tag.
+    """Legacy per-tag password of a tag that carries `token` – needed to rewrite
+    a tag protected before the server-wide password existed.
 
     Also works for tokens the server has not seen yet (offline-created
     locations), because the password is derived from the token alone.
     """
     if not security.is_base62(token) or len(token) > 32:
         raise HTTPException(422, "Ungültiger Token.")
-    return {"password_hex": security.nfc_password(token).hex().upper(), "pack_hex": security.NFC_PACK.hex().upper()}
+    return {"password_hex": security.legacy_nfc_password(token).hex().upper(),
+            "pack_hex": security.NFC_PACK.hex().upper()}
 
 
 @router.get("/api/nfc/uid/{uid}")

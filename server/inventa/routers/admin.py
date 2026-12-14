@@ -110,6 +110,7 @@ def settings_out(db: Session) -> dict:
     values["openrouter_api_key_set"] = bool(key)
     values["label_templates"] = st.LABEL_TEMPLATES
     values["ai_prompt_default"] = st.DEFAULT_AI_PROMPT
+    values["nfc_password_hex"] = security.nfc_password().hex().upper()
     return values
 
 

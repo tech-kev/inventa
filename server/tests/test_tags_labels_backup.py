@@ -31,12 +31,23 @@ def test_nfc_password_derivation(client, data_dir):
     loc = client.post("/api/locations", json={"name": "Box"}).json()
     info = client.get(f"/api/locations/{loc['id']}/nfc").json()
     secret = bytes.fromhex((data_dir / "secret.key").read_text().strip())
-    expected = hmac.new(secret, loc["tag_token"].encode(), hashlib.sha256).digest()[:4].hex().upper()
-    assert info["password_hex"] == expected
+    legacy = hmac.new(secret, loc["tag_token"].encode(), hashlib.sha256).digest()[:4].hex().upper()
+    assert info["legacy_password_hex"] == legacy
     assert len(info["pack_hex"]) == 4
     assert info["url"] == f"https://inventa.example.org/t/{loc['tag_token']}"
-    # Same password via token (offline-created locations, protected rewrite).
-    assert client.get("/api/nfc/password", params={"token": loc["tag_token"]}).json()["password_hex"] == expected
+    # Legacy password via token (tags protected before the server-wide password).
+    assert client.get("/api/nfc/password", params={"token": loc["tag_token"]}).json()["password_hex"] == legacy
+
+
+def test_nfc_password_is_server_wide(client):
+    a = client.post("/api/locations", json={"name": "A"}).json()
+    b = client.post("/api/locations", json={"name": "B"}).json()
+    pwd = client.get(f"/api/locations/{a['id']}/nfc").json()["password_hex"]
+    assert len(pwd) == 8
+    assert client.get(f"/api/locations/{b['id']}/nfc").json()["password_hex"] == pwd
+    me = client.get("/api/auth/me").json()
+    assert me["nfc_password_hex"] == pwd and len(me["nfc_pack_hex"]) == 4
+    assert client.get("/api/admin/settings").json()["nfc_password_hex"] == pwd
 
 
 def test_nfc_password_requires_auth(client, app):
