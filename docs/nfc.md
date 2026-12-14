@@ -24,15 +24,17 @@ Ist **Einstellungen → NFC → Schreibschutz** an (Standard), richtet die App n
 |---|---|
 | `AUTH0` | erste Nutzerseite (4): Schreiben ab hier nur mit Passwort |
 | `PROT` | 0: Lesen bleibt frei |
-| `PWD` | erste 4 Byte von `HMAC-SHA256(App-Secret, tag_token)` |
+| `PWD` | serverweit gleich: 4 Byte per HKDF aus dem App-Secret |
 | `PACK` | fester Wert `0x49 0x56` |
 | `AUTHLIM` | 0: keine Sperre nach Fehlversuchen |
 
-Die App bekommt das Passwort nur authentifiziert vom Server (im Sync und über `/api/nfc/password`) und kann geschützte Tags deshalb jederzeit neu beschreiben, auch offline.
+Das Passwort gilt für alle Tags eines Servers und ändert sich nie. Die Web-UI zeigt es unter **Einstellungen → NFC** an (nur lesend). Die App bekommt es authentifiziert beim Sync (`/api/auth/me`), speichert es und kann Tags damit auch offline schützen und neu beschreiben, ohne den Server zu fragen.
 
 Ausgeschlossen ist alles Irreversible: Die App schreibt nie die statischen oder dynamischen Lock-Bytes, setzt nie `CFGLCK` und nie `AUTHLIM`. Wird der Schreibschutz in den Einstellungen abgeschaltet, entfernt die App ihn beim nächsten Beschreiben eines Tags wieder (`AUTH0 = 0xFF`).
 
-Wird ein Tag offline für einen Ort beschrieben, den der Server noch nicht kennt, ist das Passwort noch unbekannt. Die App schreibt dann ohne Schutz und ergänzt ihn beim nächsten Scan des Tags, sobald der Ort synchronisiert ist.
+Kennt die App das Passwort noch nicht (vor dem ersten Sync mit einem Server ab v0.5.3), schreibt sie ohne Schutz und ergänzt ihn beim nächsten Scan des Tags.
+
+**Tags von vor v0.5.3** sind mit einem eigenen Passwort pro Tag geschützt (erste 4 Byte von `HMAC-SHA256(App-Secret, tag_token)`). Die App probiert beim Neubeschreiben erst das serverweite Passwort, dann das alte des Orts (kommt mit dem Sync, für noch unbekannte Orte über `/api/nfc/password`). Danach trägt der Tag das serverweite Passwort.
 
 **Wichtig:** Das Passwort hängt am App-Secret (`/data/secret.key`). Geht es verloren, lassen sich geschützte Tags nicht mehr neu beschreiben (lesen und benutzen funktioniert weiter). `secret.key` deshalb mitsichern, siehe [backup-restore.md](backup-restore.md).
 

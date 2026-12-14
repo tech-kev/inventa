@@ -128,7 +128,7 @@ Nur für angeklickte Links (z. B. eine Tag-URL im Chat) braucht Android zusätzl
 2. In der App den Ort öffnen, **Tag zuordnen** tippen und den Tag an die Rückseite halten. Bei einem neuen Ort geht das direkt beim Anlegen („Anlegen und Tag beschreiben“).
 3. Gehört der Tag schon zu einem anderen Ort, fragt die App vor dem Überschreiben nach.
 
-Standardmäßig setzt die App einen **Schreibschutz per Passwort** (Lesen bleibt für jedes Handy frei). Das Passwort leitet der Server aus dem App-Secret ab, die App kann geschützte Tags deshalb jederzeit neu beschreiben. Lock-Bits werden nie gesetzt, der Schutz ist umkehrbar. Hintergründe: [docs/nfc.md](docs/nfc.md).
+Standardmäßig setzt die App einen **Schreibschutz per Passwort** (Lesen bleibt für jedes Handy frei). Das Passwort gilt serverweit, der Server leitet es aus dem App-Secret ab. Die App speichert es beim Sync und kann Tags deshalb auch offline schützen und neu beschreiben. Lock-Bits werden nie gesetzt, der Schutz ist umkehrbar. Hintergründe: [docs/nfc.md](docs/nfc.md).
 
 Etiketten druckst du in der Web-UI unter **Etiketten** (oder in der App über das Menü eines Orts): Orte auswählen, Bogen wählen (z. B. 70 × 37 mm oder 48,5 × 25,4 mm, auch eigene Maße und angebrochene Bögen), optional 2 Etiketten pro Ort. Beim Drucken „Tatsächliche Größe“ wählen.
 
