@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .. import security
@@ -22,7 +22,15 @@ def label(loc: Location) -> str:
 
 
 def next_number(db: Session) -> int:
-    return (db.scalar(select(func.max(Location.number))) or 0) + 1
+    """Next location number. Monotonic: numbers of purged locations are never handed out again,
+    their printed labels may still exist. MAX() keeps it correct after restoring an older backup."""
+    return db.connection().execute(
+        text(
+            "UPDATE sync_state SET last_location_number = "
+            "MAX(last_location_number, (SELECT COALESCE(MAX(number), 0) FROM locations)) + 1 "
+            "WHERE id = 1 RETURNING last_location_number"
+        )
+    ).scalar_one()
 
 
 def new_tag_token() -> str:

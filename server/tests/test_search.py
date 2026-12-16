@@ -38,6 +38,20 @@ def test_location_search_by_number(client):
     assert r["locations"][0]["name"] == "Keller"
 
 
+def test_like_wildcards_are_literal(client):
+    for name in ("Box_1", "Boxx1", "50% Rabatt", "500 Schrauben"):
+        client.post("/api/locations", json={"name": name})
+    client.post("/api/items", json={"name": "Kabel_rot"})
+    client.post("/api/items", json={"name": "Kabel blau"})
+
+    def locs(q):
+        return sorted(loc["name"] for loc in client.get("/api/search", params={"q": q}).json()["locations"])
+
+    assert locs("x_1") == ["Box_1"]
+    assert locs("50%") == ["50% Rabatt"]
+    assert [i["name"] for i in client.get("/api/search", params={"q": "_"}).json()["items"]] == ["Kabel_rot"]
+
+
 def _filter_fixture(client):
     keller = client.post("/api/locations", json={"name": "Keller"}).json()
     regal = client.post("/api/locations", json={"name": "Regal", "parent_id": keller["id"]}).json()

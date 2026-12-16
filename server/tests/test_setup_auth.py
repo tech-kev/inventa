@@ -42,6 +42,31 @@ def test_login_rate_limit(client, app):
     assert r.status_code == 429
 
 
+def test_rate_limiter_forgets_old_keys(monkeypatch):
+    from inventa import auth
+
+    clock = [1000.0]
+    monkeypatch.setattr(auth.time, "monotonic", lambda: clock[0])
+    limiter = auth.RateLimiter(max_attempts=2, window_s=60)
+    limiter.hit("ip:1")
+    limiter.hit("ip:1")
+    assert limiter.blocked("ip:1") > 0
+    assert limiter.blocked("user:never-failed") == 0
+    assert set(limiter._hits) == {"ip:1"}  # a check alone stores nothing
+    clock[0] += 61
+    limiter.hit("ip:2")
+    assert set(limiter._hits) == {"ip:2"}  # keys without hits in the window are dropped
+    assert limiter.blocked("ip:1") == 0
+
+
+def test_version_matches_package(client):
+    import tomllib
+    from pathlib import Path
+
+    project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
+    assert client.get("/api/health").json()["version"] == project["version"] != "0.1.0"
+
+
 def test_csrf_header_required_for_cookie_writes(client, app):
     c = TestClient(app)
     c.cookies = client.cookies

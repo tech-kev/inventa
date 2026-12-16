@@ -319,3 +319,63 @@ def test_analyze_now_takes_stalled_unnamed_items_along(ai_client, jpeg):
     assert pipeline.run_once()["suggested"] == 2
     assert not ai_client.get("/api/inbox/stats").json()["running"]
     assert ai_client.get(f"/api/items/{named}").json()["status"] == "new"  # named by hand, left alone
+
+
+# --- robustness -----------------------------------------------------------------
+
+
+def test_model_list_failure_is_cached_with_short_timeout(ai_client, jpeg, monkeypatch):
+    import time
+
+    import httpx
+
+    attempts = []
+
+    class Unreachable:
+        def __init__(self, timeout=None, **kw):
+            attempts.append(timeout)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get(self, *a, **kw):
+            raise httpx.ConnectTimeout("no network in tests")
+
+    monkeypatch.setattr(client_mod_ref.httpx, "Client", Unreachable)
+    monkeypatch.setattr(client_mod_ref, "_models_cache", None)
+    monkeypatch.setattr(client_mod_ref, "_models_failure", None)
+    make_items(ai_client, jpeg, 1)
+    # No finished jobs yet: the estimate needs the model list, which is unreachable.
+    for _ in range(3):
+        s = ai_client.get("/api/inbox/stats").json()
+        assert s["pending"] == 1 and s["estimated_cost_usd"] is None
+    assert len(attempts) == 1 and attempts[0].read == 5.0  # one short try, then the failure is remembered
+    # After five minutes it tries again; a stale list is used if the retry fails.
+    monkeypatch.setattr(client_mod_ref, "_models_cache", (time.time() - 7200, [{"id": "x"}]))
+    monkeypatch.setattr(client_mod_ref, "_models_failure", (time.time() - 301, client_mod_ref.AiError("alt")))
+    assert client_mod_ref.list_models() == [{"id": "x"}]
+    assert len(attempts) == 2
+
+
+def test_running_jobs_fail_after_restart(ai_client, jpeg):
+    from inventa.db import SessionLocal, WriteSession
+    from inventa.models import AiJob
+
+    ids = make_items(ai_client, jpeg, 2)
+    with WriteSession() as db:
+        running = AiJob(mode="direct", status="running", model="m", item_ids=ids)
+        batch = AiJob(mode="batch", status="in_progress", model="m:batch", item_ids=[])
+        db.add_all([running, batch])
+        db.commit()
+        running_id, batch_id = running.id, batch.id
+    assert pipeline.fail_interrupted_jobs() == 1
+    with SessionLocal() as db:
+        job = db.get(AiJob, running_id)
+        assert job.status == "failed" and job.error == "Abgebrochen durch Neustart" and job.finished_at
+        assert db.get(AiJob, batch_id).status == "in_progress"
+        # The items are not stuck: they counted an attempt and are back in the queue.
+        assert {e.item_id for e in pipeline.queue(db)} == set(ids)
+    assert pipeline.run_once(force=True)["suggested"] == 2

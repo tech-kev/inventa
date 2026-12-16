@@ -165,7 +165,7 @@ def create_item(db: Session, user_id: str, data: dict) -> Item:
         name=(data.get("name") or "").strip(),
         description=data.get("description") or "",
         category=(data.get("category") or "").strip(),
-        quantity=max(0, int(data.get("quantity") or 1)),
+        quantity=max(0, int(data["quantity"])) if data.get("quantity") is not None else 1,
         user_note=data.get("user_note") or "",
         status=data.get("status") if data.get("status") in ITEM_STATUSES else "new",
         synonyms=_clean_list(data.get("synonyms")),

@@ -49,6 +49,7 @@ class RateLimiter:
         self.window_s = window_s
         self._hits: dict[str, deque] = defaultdict(deque)
         self._lock = threading.Lock()
+        self._next_sweep = 0.0
 
     def _prune(self, key: str, now: float) -> deque:
         q = self._hits[key]
@@ -56,18 +57,36 @@ class RateLimiter:
             q.popleft()
         return q
 
+    def _sweep(self, now: float) -> None:
+        """Drop keys without hits in the window, so the dict cannot grow without bound
+        (every IP and every tried username is a key). Runs at most once per window."""
+        if now < self._next_sweep:
+            return
+        self._next_sweep = now + self.window_s
+        cutoff = now - self.window_s
+        for key in [k for k, q in self._hits.items() if not q or q[-1] < cutoff]:
+            del self._hits[key]
+
     def blocked(self, key: str) -> int:
         """Seconds until the next attempt is allowed, 0 if allowed now."""
         now = time.monotonic()
         with self._lock:
+            self._sweep(now)
+            if key not in self._hits:
+                return 0
             q = self._prune(key, now)
+            if not q:
+                del self._hits[key]
+                return 0
             if len(q) < self.max_attempts:
                 return 0
             return int(q[0] + self.window_s - now) + 1
 
     def hit(self, key: str) -> None:
+        now = time.monotonic()
         with self._lock:
-            self._hits[key].append(time.monotonic())
+            self._sweep(now)
+            self._hits[key].append(now)
 
     def reset(self, key: str) -> None:
         with self._lock:

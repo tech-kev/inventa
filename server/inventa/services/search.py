@@ -74,6 +74,11 @@ def _terms(query: str) -> list[str]:
     return [t for t in _TOKEN.findall(query.lower()) if t]
 
 
+def _contains(term: str) -> str:
+    """LIKE pattern for "contains term"; % and _ in the term match literally (ESCAPE '\\')."""
+    return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def search_items(db: Session, query: str, limit: int = 50, location_ids: set[str] | None = None) -> list[str]:
     """Return matching item ids, best match first."""
     terms = _terms(query)
@@ -88,9 +93,9 @@ def search_items(db: Session, query: str, limit: int = 50, location_ids: set[str
         params["match"] = match
         where.append("items_fts MATCH :match")
     for i, t in enumerate(short_terms):
-        params[f"s{i}"] = f"%{t}%"
+        params[f"s{i}"] = _contains(t)
         where.append(
-            "(" + " OR ".join(f"{c} LIKE :s{i}" for c in FTS_COLUMNS) + ")"
+            "(" + " OR ".join(f"{c} LIKE :s{i} ESCAPE '\\'" for c in FTS_COLUMNS) + ")"
         )
     order = "bm25(items_fts, 10.0, 2.0, 3.0, 5.0, 5.0, 4.0, 1.0)" if long_terms else "rowid DESC"
     sql = f"SELECT item_id FROM items_fts WHERE {' AND '.join(where)} ORDER BY {order} LIMIT :limit"
@@ -169,9 +174,10 @@ def search_locations(db: Session, query: str, limit: int = 20) -> list[Location]
         return []
     m = _NUMBER.match(q)
     stmt = select(Location).where(Location.deleted_at.is_(None))
+    pattern = _contains(q)
     if m:
         number = int(m.group(1))
         exact = db.scalar(stmt.where(Location.number == number))
-        rest = db.scalars(stmt.where(Location.name.ilike(f"%{q}%")).limit(limit)).all()
+        rest = db.scalars(stmt.where(Location.name.ilike(pattern, escape="\\")).limit(limit)).all()
         return ([exact] if exact else []) + [r for r in rest if not exact or r.id != exact.id]
-    return list(db.scalars(stmt.where(Location.name.ilike(f"%{q}%")).order_by(Location.number).limit(limit)))
+    return list(db.scalars(stmt.where(Location.name.ilike(pattern, escape="\\")).order_by(Location.number).limit(limit)))

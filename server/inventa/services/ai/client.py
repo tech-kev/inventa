@@ -8,8 +8,12 @@ import httpx
 
 BASE = "https://openrouter.ai/api/v1"
 TIMEOUT = httpx.Timeout(120.0, connect=15.0)
+MODELS_TIMEOUT = httpx.Timeout(5.0)
+MODELS_TTL_S = 3600
+MODELS_FAILURE_TTL_S = 300
 
 _models_cache: tuple[float, list] | None = None
+_models_failure: tuple[float, "AiError"] | None = None
 
 
 class AiError(Exception):
@@ -54,20 +58,42 @@ def chat(api_key: str, payload: dict, referer: str | None = None) -> dict:
     return data
 
 
-def list_models(force: bool = False) -> list[dict]:
-    """Public model list, cached for an hour."""
-    global _models_cache
-    if not force and _models_cache and time.time() - _models_cache[0] < 3600:
-        return _models_cache[1]
+def _fetch_models() -> list[dict]:
     try:
-        with httpx.Client(timeout=TIMEOUT) as c:
+        with httpx.Client(timeout=MODELS_TIMEOUT) as c:
             resp = c.get(f"{BASE}/models", params={"input_modalities": "image"})
     except httpx.HTTPError as e:
         raise AiError("Modellliste nicht erreichbar.") from e
     if resp.status_code >= 400:
         raise _error(resp)
-    models = resp.json().get("data", [])
-    _models_cache = (time.time(), models)
+    try:
+        return resp.json().get("data", [])
+    except ValueError as e:
+        raise AiError("Modellliste nicht lesbar.") from e
+
+
+def list_models(force: bool = False) -> list[dict]:
+    """Public model list, cached for an hour. Called from request handlers (cost estimate in the
+    inbox stats), so it uses a short timeout and remembers failures for a few minutes instead of
+    hitting an unreachable OpenRouter on every request. On failure a stale list is still used."""
+    global _models_cache, _models_failure
+    now = time.time()
+    if not force:
+        if _models_cache and now - _models_cache[0] < MODELS_TTL_S:
+            return _models_cache[1]
+        if _models_failure and now - _models_failure[0] < MODELS_FAILURE_TTL_S:
+            if _models_cache:
+                return _models_cache[1]
+            raise AiError(str(_models_failure[1]), _models_failure[1].status)
+    try:
+        models = _fetch_models()
+    except AiError as e:
+        _models_failure = (now, e)
+        if _models_cache and not force:
+            return _models_cache[1]
+        raise
+    _models_cache = (now, models)
+    _models_failure = None
     return models
 
 

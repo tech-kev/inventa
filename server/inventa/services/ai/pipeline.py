@@ -302,6 +302,26 @@ def run_direct(entries: list[QueueEntry], api_key: str, model: str, prompt: str,
     return stats
 
 
+INTERRUPTED = "Abgebrochen durch Neustart"
+
+
+def fail_interrupted_jobs() -> int:
+    """At startup: direct jobs still marked running were cut off by a restart while waiting for
+    OpenRouter. They fail like any failed request, so their items count an attempt and go back to
+    the queue (or give up). Batch jobs are never "running"; they live on at OpenRouter and are
+    polled further."""
+    with WriteSession() as db:
+        jobs = db.scalars(select(AiJob).where(AiJob.status == "running", AiJob.mode != "batch")).all()
+        max_attempts = int(st.get(db, "ai_max_attempts"))
+        for job in jobs:
+            job.status, job.error, job.finished_at = "failed", INTERRUPTED, utcnow()
+            mark_failed(db, list(job.item_ids or []), max_attempts)
+        db.commit()
+        if jobs:
+            log.warning("%d AI job(s) interrupted by a restart marked as failed", len(jobs))
+        return len(jobs)
+
+
 def run_once(force: bool = False) -> dict | None:
     """Called by the scheduler every minute; `force` = manual "Jetzt analysieren"."""
     if not _run_lock.acquire(blocking=False):

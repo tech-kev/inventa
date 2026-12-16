@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from tests.test_inventory import make_loc
-from tests.test_sync import device, pull_all  # noqa: F401 - fixture
+from tests.test_sync import device, now, op, pull_all  # noqa: F401 - fixture
 
 
 def test_deleted_item_goes_to_trash_and_comes_back(client, jpeg):
@@ -121,3 +121,53 @@ def test_restore_reaches_the_app(client, device):  # noqa: F811
     client.post(f"/api/trash/items/{item['id']}/restore")
     changes = [c for c in pull_all(device, since)[0] if c["id"] == item["id"]]
     assert changes and not changes[-1]["deleted"] and changes[-1]["data"]["name"] == "Schere"
+
+
+def test_sync_upsert_restores_trashed_item_with_photos(client, device, jpeg):  # noqa: F811
+    box = make_loc(client, "Werkzeugkiste")
+    item = client.post("/api/items", json={"location_id": box["id"], "name": "Zange"}).json()
+    photo = client.post(f"/api/items/{item['id']}/photos", files={"file": ("a.jpg", jpeg(), "image/jpeg")}).json()
+    seq = client.get(f"/api/items/{item['id']}").json()["seq"]
+    client.delete(f"/api/items/{item['id']}")
+    # The app, unaware of the delete, edited the item offline afterwards.
+    r = device.post("/api/sync/push", json={"ops": [op("item", item["id"], {"name": "Kombizange", "location_id": box["id"]},
+                                                       base_seq=seq, at=now(5))]}).json()["results"][0]
+    assert r["status"] == "conflict_client_won" and r["data"]["name"] == "Kombizange"
+    back = client.get(f"/api/items/{item['id']}").json()
+    assert back["location_id"] == box["id"] and [p["id"] for p in back["photos"]] == [photo["id"]]
+    assert client.get("/api/trash").json()["items"] == []
+    assert client.get(f"/api/photos/{photo['id']}/thumb").status_code == 200
+    assert "restored" in [h["action"] for h in client.get(f"/api/items/{item['id']}/history").json()]
+
+
+def test_sync_upsert_restores_trashed_location_with_contents(client, device):  # noqa: F811
+    room = make_loc(client, "Keller")
+    shelf = make_loc(client, "Regal", room["id"])
+    item = client.post("/api/items", json={"location_id": shelf["id"], "name": "Kiste"}).json()
+    seq = client.get(f"/api/locations/{shelf['id']}").json()["seq"]
+    client.delete(f"/api/locations/{shelf['id']}")
+    r = device.post("/api/sync/push", json={"ops": [op("location", shelf["id"], {"name": "Regal links"},
+                                                       base_seq=seq, at=now(5))]}).json()["results"][0]
+    assert r["status"] == "conflict_client_won" and r["data"]["name"] == "Regal links"
+    detail = client.get(f"/api/locations/{shelf['id']}").json()
+    assert detail["parent_id"] == room["id"] and [i["id"] for i in detail["items"]] == [item["id"]]
+    assert client.get("/api/trash").json()["locations"] == []
+
+
+def test_location_numbers_are_not_reused_after_purge(client):
+    from sqlalchemy import text
+
+    from inventa.db import WriteSession
+
+    make_loc(client, "A")
+    b = make_loc(client, "B")
+    assert b["number"] == 2
+    client.delete(f"/api/locations/{b['id']}")
+    assert client.delete(f"/api/trash/locations/{b['id']}").status_code == 200
+    # The label "#002" may still be stuck somewhere: the next location gets a new number.
+    assert make_loc(client, "C")["number"] == 3
+    # A counter behind the numbers in use (e.g. an older backup restored) never hands out a taken one.
+    with WriteSession() as db:
+        db.execute(text("UPDATE sync_state SET last_location_number = 0"))
+        db.commit()
+    assert make_loc(client, "D")["number"] == 4

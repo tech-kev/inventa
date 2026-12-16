@@ -8,7 +8,8 @@ container. INVENTA_DATA_DIR exists solely for local development and tests.
 import os
 from pathlib import Path
 
-VERSION = "0.1.0"
+# Bump together with the release tag (vX.Y.Z). INVENTA_VERSION overrides it, e.g. from a CI build.
+VERSION = os.environ.get("INVENTA_VERSION") or "0.5.3"
 
 
 def data_dir() -> Path:

@@ -100,3 +100,34 @@ def test_deleted_previous_location_falls_back_to_parent(client):
     assert client.delete(f"/api/locations/{box['id']}").status_code == 200
     assert client.get(f"/api/items/{item['id']}").json()["previous_location_id"] == shelf["id"]
     assert client.post(f"/api/items/{item['id']}/checkin", json={}).json()["location_id"] == shelf["id"]
+
+
+def test_offline_edit_of_taken_out_item_keeps_it_out(device, client):  # noqa: F811
+    loc = make_loc(client, "Werkbank")
+    item = client.post("/api/items", json={"location_id": loc["id"], "name": "Säge"}).json()
+    out = client.post(f"/api/items/{item['id']}/checkout", json={"reason": "Garten"}).json()
+    # Plain edit from the app: location_id (still the old place) comes along, no checkout fields.
+    r = device.post("/api/sync/push", json={"ops": [op("item", item["id"], {"name": "Fuchsschwanz", "location_id": loc["id"]},
+                                                       base_seq=out["seq"])]}).json()["results"][0]
+    data = r["data"]
+    assert r["status"] == "applied" and data["name"] == "Fuchsschwanz"
+    assert data["checked_out_at"] and data["checkout_reason"] == "Garten"
+    assert data["location_id"] is None and data["previous_location_id"] == loc["id"]
+
+
+def test_offline_create_and_checkout_keeps_previous_location(device, client):  # noqa: F811
+    loc = make_loc(client, "Regal")
+    item_id = str(uuid.uuid4())
+    # Create and checkout merged in one op by the app: no location, but where it was taken from.
+    r = device.post("/api/sync/push", json={"ops": [op("item", item_id, {
+        "name": "Leiter", "location_id": None, "checked_out_at": now(), "checkout_reason": "Nachbar",
+        "previous_location_id": loc["id"]})]}).json()["results"][0]
+    data = r["data"]
+    assert r["status"] == "applied" and data["checked_out_at"] and data["checkout_reason"] == "Nachbar"
+    assert data["location_id"] is None and data["previous_location_id"] == loc["id"]
+    assert client.post(f"/api/items/{item_id}/checkin", json={}).json()["location_id"] == loc["id"]
+    # A place unknown to the server only loses the place, not the item.
+    r = device.post("/api/sync/push", json={"ops": [op("item", str(uuid.uuid4()), {
+        "name": "Eimer", "location_id": None, "checked_out_at": now(),
+        "previous_location_id": str(uuid.uuid4())})]}).json()["results"][0]
+    assert r["status"] == "applied" and r["data"]["checked_out_at"] and r["data"]["previous_location_id"] is None

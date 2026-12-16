@@ -12,6 +12,11 @@ def test_location_numbers_are_sequential(client):
     assert len(a["tag_token"]) == 22
 
 
+def test_quantity_zero_is_kept_on_create(client):
+    assert client.post("/api/items", json={"name": "Leer", "quantity": 0}).json()["quantity"] == 0
+    assert client.post("/api/items", json={"name": "Standard"}).json()["quantity"] == 1
+
+
 def test_cycle_prevention(client):
     a = make_loc(client, "A")
     b = make_loc(client, "B", a["id"])

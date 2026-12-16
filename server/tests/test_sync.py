@@ -201,3 +201,10 @@ def test_pull_includes_nfc_password_for_locations(device, client):
     data = next(c for c in changes if c["id"] == loc["id"])["data"]
     expected = client.get(f"/api/locations/{loc['id']}/nfc").json()["legacy_password_hex"]
     assert data["nfc_password_hex"] == expected and len(data["nfc_pack_hex"]) == 4
+
+
+def test_item_quantity_zero_via_sync(device):
+    zero, default = new_id(), new_id()
+    res = device.post("/api/sync/push", json={"ops": [op("item", zero, {"name": "Aufgebraucht", "quantity": 0}),
+                                                      op("item", default, {"name": "Ohne Menge"})]}).json()["results"]
+    assert [r["data"]["quantity"] for r in res] == [0, 1]

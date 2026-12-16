@@ -36,6 +36,9 @@ def bootstrap() -> None:
     init_engine()
     migrate.upgrade()
     seed_defaults()
+    from .services.ai import pipeline
+
+    pipeline.fail_interrupted_jobs()
 
 
 def nightly_backup() -> None:

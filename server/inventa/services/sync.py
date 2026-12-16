@@ -36,6 +36,7 @@ from ..models import (
 from ..serializers import item_out, location_out, photo_out, suggestion_out, type_out, user_public
 from . import inventory as inv
 from . import locations as loc_svc
+from . import trash
 
 # Pull order matters only for readability; the cursor is the global seq.
 ENTITIES: dict[str, tuple[type, Any]] = {
@@ -162,6 +163,16 @@ def _resolve_location_id(db: Session, location_id: str | None) -> str | None:
     return None
 
 
+def _previous_location(db: Session, location_id) -> str | None:
+    """Like _resolve_location_id, but an unknown place only loses the place, not the whole item."""
+    if not location_id:
+        return None
+    try:
+        return _resolve_location_id(db, str(location_id))
+    except Rejected:
+        return None
+
+
 def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
     uid = p.user.id
     data = _clean(op.entity, op.data)
@@ -191,6 +202,10 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
             if token is not None and (not security.is_base62(token) or not 16 <= len(token) <= 32):
                 raise Rejected("Ungültiger Tag-Token.")
             return inv.create_location(db, uid, {**data, "id": op.id, "tag_token": token})
+        if obj.deleted_at is not None:
+            # Edited offline while trashed on the server: bring it back like a restore from the trash
+            # (contents moved up on delete return), then apply the client's fields on top.
+            trash.restore_location(db, uid, obj)
         if "parent_id" in data and data["parent_id"] != obj.parent_id:
             try:
                 loc_svc.check_parent(db, obj.id, data["parent_id"])
@@ -203,8 +218,6 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
                 for other in db.scalars(select(Location).where(Location.nfc_uid == nfc, Location.id != obj.id)):
                     other.nfc_uid = None
             obj.nfc_uid = nfc
-        if obj.deleted_at is not None:
-            obj.deleted_at = None
         return obj
 
     if op.entity == "item":
@@ -217,10 +230,21 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
         out_at = _parse_time(data.pop("checked_out_at", None))
         reason = data.pop("checkout_reason", None)
         target = None
+        if obj is not None and obj.deleted_at is not None:
+            # Edited offline while trashed on the server: restore it together with its photos,
+            # then apply the client's fields on top.
+            trash.restore_item(db, uid, obj)
         if checkout and obj is not None:
             # The server moves the item out of / back into its location itself.
             target = data.pop("location_id", None)
+        elif obj is not None and obj.checked_out_at is not None:
+            # Plain edit of a taken-out item: the app always sends location_id along, but only a
+            # status change (checked_out_at in the op) may put the item back.
+            data.pop("location_id", None)
         if obj is None:
+            if checkout and out_at is not None and not data.get("location_id"):
+                # Created and taken out offline in one op: the app sends where it was taken from.
+                data["location_id"] = _previous_location(db, op.data.get("previous_location_id"))
             obj = inv.create_item(db, uid, {**data, "id": op.id})
         else:
             inv.update_item(db, uid, obj, data)
@@ -231,8 +255,6 @@ def _apply_upsert(db: Session, p: Principal, op: Op, obj) -> Any:
             inv.checkin_item(db, uid, obj, target, move=target is not None)
         elif checkout and out_at is None and target is not None and target != obj.location_id:
             inv.move_item(db, uid, obj, target)  # already back in on the server: still honour the place
-        if obj.deleted_at is not None:
-            obj.deleted_at = None
         return obj
 
     if op.entity == "photo":

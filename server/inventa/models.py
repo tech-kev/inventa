@@ -75,6 +75,8 @@ class SyncState(Base):
     __tablename__ = "sync_state"
     id: Mapped[int] = mapped_column(primary_key=True)
     last_seq: Mapped[int] = mapped_column(default=0)
+    # Highest location number ever handed out; purged numbers are not reused (printed labels stay around).
+    last_location_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Setting(Base):
