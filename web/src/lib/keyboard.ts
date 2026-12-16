@@ -9,6 +9,11 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return ['TEXTAREA', 'SELECT'].includes(el.tagName)
 }
 
+/** A confirmation (Radix AlertDialog) is open: nothing may open on top of it. */
+export function alertOpen(): boolean {
+  return !!document.querySelector('[role="alertdialog"]')
+}
+
 /** A modal is open (Radix Dialog renders role="dialog", AlertDialog role="alertdialog"). */
 export function dialogOpen(): boolean {
   return !!document.querySelector('[role="dialog"], [role="alertdialog"]')

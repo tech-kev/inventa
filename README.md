@@ -39,6 +39,8 @@ Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](do
 ![Papierkorb](screenshots/web-papierkorb.png)
 - **Einstellungen** (nur Admins): Karten mit eigenem Speichern-Knopf, ungespeicherte Änderungen werden markiert.
 - **Passwort ändern**: Schlüssel-Symbol neben „Abmelden“ unten in der Seitenleiste.
+
+  ![Passwort ändern](screenshots/web-passwort.png)
 - Der Darkmode folgt der Systemeinstellung. Unter 768 px Breite ersetzt eine kompakte Leiste oben die Seitenleiste.
 
 ## Installation

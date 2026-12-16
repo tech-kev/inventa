@@ -8,7 +8,7 @@ import { useItemPanel } from '@/hooks/useInventory'
 import { useDebounced } from '@/hooks/useDebounced'
 import { api } from '@/lib/api'
 import { itemTitle, pathLabel } from '@/lib/format'
-import { dialogOpen, isTypingTarget } from '@/lib/keyboard'
+import { alertOpen, dialogOpen, isTypingTarget } from '@/lib/keyboard'
 import type { SearchResult } from '@/lib/types'
 
 /** Global quick search: Ctrl+K, or "/" outside text fields (on the search page "/" focuses its own field). */
@@ -25,7 +25,8 @@ export function CommandSearch() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
-        setOpen(true)
+        // Also over the item panel, but never over a pending confirmation.
+        if (!alertOpen()) setOpen(true)
       } else if (e.key === '/' && !isTypingTarget(e.target) && !onSearchPage && !dialogOpen()) {
         e.preventDefault()
         setOpen(true)
