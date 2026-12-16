@@ -76,7 +76,7 @@ import javax.inject.Inject
 
 enum class TagOption(val title: String, val sub: String) {
     Nfc("NFC-Tag beschreiben", "Direkt danach anhalten, empfohlen"),
-    Qr("Nur QR-Etikett", "Druckst du in der Web-Oberfläche"),
+    Qr("Nur QR-Etikett", "Über „Etikett drucken“ im Menü des Orts"),
     None("Ohne Tag", "Kannst du jederzeit später zuordnen"),
 }
 
@@ -273,10 +273,10 @@ fun LocationSheet(
                         mode is LocationSheetMode.AssignTag && tagged?.pending == true ->
                             "$label ist jetzt mit dem Tag verknüpft. Der Schreibschutz wird beim nächsten Scan mit Verbindung ergänzt."
                         mode is LocationSheetMode.AssignTag -> "$label ist jetzt mit dem Tag verknüpft."
-                        tagged?.protected == true -> "NFC-Tag ist beschrieben und geschützt. Ein QR-Etikett kannst du zusätzlich am PC drucken."
+                        tagged?.protected == true -> "NFC-Tag ist beschrieben und geschützt. Ein QR-Etikett druckst du bei Bedarf über „Etikett drucken“ im Menü des Orts."
                         tagged?.pending == true -> "NFC-Tag ist beschrieben. Der Schreibschutz wird beim nächsten Scan mit Verbindung ergänzt."
-                        tagged != null -> "NFC-Tag ist beschrieben. Ein QR-Etikett kannst du zusätzlich am PC drucken."
-                        tagOption == TagOption.Qr -> "Das QR-Etikett druckst du in der Web-Oberfläche."
+                        tagged != null -> "NFC-Tag ist beschrieben. Ein QR-Etikett druckst du bei Bedarf über „Etikett drucken“ im Menü des Orts."
+                        tagOption == TagOption.Qr -> "Das QR-Etikett druckst du über „Etikett drucken“ im Menü des Orts."
                         else -> "Einen Tag kannst du jederzeit über „Tag zuordnen“ ergänzen."
                     }
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,

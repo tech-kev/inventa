@@ -97,7 +97,16 @@ class MoveViewModel @Inject constructor(
             if (kind != "location") itemId.value = value
         }
 
-    fun moveTo(target: LocationEntity?) = viewModelScope.launch {
+    /** Set once a target was taken: a double tap or a second scan must not move again and pop the screen twice. */
+    private var busy = false
+
+    fun moveTo(target: LocationEntity?) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch { doMove(target) }
+    }
+
+    private suspend fun doMove(target: LocationEntity?) {
         try {
             when (kind) {
                 "checkin" -> repo.checkin(id, target?.id, move = true)
@@ -111,6 +120,7 @@ class MoveViewModel @Inject constructor(
                 else -> "Verschoben nach ${shortLabel(target)}"
             })
         } catch (e: CycleException) {
+            busy = false // nothing happened, another target may be chosen
             feedback.error()
             _done.send("!" + (e.message ?: "Nicht möglich"))
         }

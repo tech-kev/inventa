@@ -156,17 +156,31 @@ class SyncEngine @Inject constructor(
         }
     }
 
-    /** Originals in the background (PhotoDownloadWorker, optionally Wi-Fi only). */
+    /**
+     * Originals in the background (PhotoDownloadWorker, optionally Wi-Fi only).
+     * A photo the server cannot deliver (e.g. file lost) is skipped, so it does not block the rest;
+     * network errors still abort for a retry.
+     */
     suspend fun downloadOriginals(): Int {
         var n = 0
         for (photo in db.photos().missingOriginals()) {
             val target = files.original(photo.id)
-            api.downloadPhoto(photo.id, "original").byteStream().use { files.save(target, it) }
+            try {
+                api.downloadPhoto(photo.id, "original").byteStream().use { files.save(target, it) }
+            } catch (e: HttpException) {
+                if (e.code() in 400..499 && e.code() != 401) continue
+                throw e
+            }
             db.photos().get(photo.id)?.let { db.photos().upsert(it.copy(localPath = target.absolutePath)) }
             n++
         }
         return n
     }
+
+    /** Local changes or photos that arrived while a round was running. */
+    suspend fun hasPendingWork(): Boolean =
+        db.outbox().count() > 0 ||
+            db.photos().pendingUploads().any { db.outbox().get("photo:${it.id}") == null }
 
     // --- pull -------------------------------------------------------------------
 

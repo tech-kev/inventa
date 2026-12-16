@@ -122,6 +122,8 @@ class WriteTagViewModel @Inject constructor(
     fun cancel() {
         job?.cancel()
         nfc.cancelWrite()
+        // The view model outlives the sheet; a later sheet must not see this run's result.
+        state = WriteState.Waiting
     }
 
     override fun onCleared() = cancel()

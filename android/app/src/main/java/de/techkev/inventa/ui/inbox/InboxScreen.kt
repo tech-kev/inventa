@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -311,7 +312,19 @@ internal fun ReviewSheet(
     onReanalyze: (ItemEntity) -> Unit,
 ) {
     val catalog = LocalCatalog.current
-    var item by remember(entry.item.id) { mutableStateOf(merged(entry.item, entry.suggestion)) }
+    // Saveable: opening the photo viewer disposes this screen; the edits must survive coming back.
+    val base = merged(entry.item, entry.suggestion)
+    val editsSaver = remember(entry.item.id) {
+        listSaver<ItemEntity, Any>(
+            save = { listOf(it.name, it.category, it.quantity, ArrayList(it.tags), it.description) },
+            restore = {
+                @Suppress("UNCHECKED_CAST")
+                base.copy(name = it[0] as String, category = it[1] as String, quantity = it[2] as Int,
+                    tags = (it[3] as List<String>).toList(), description = it[4] as String)
+            },
+        )
+    }
+    var item by rememberSaveable(entry.item.id, stateSaver = editsSaver) { mutableStateOf(base) }
     InventaSheet(onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState())

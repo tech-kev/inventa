@@ -47,6 +47,9 @@ object Payloads {
         if (checkout) {
             put("checked_out_at", e.checkedOutAt?.let(::iso))
             put("checkout_reason", e.checkoutReason)
+            // Only used by the server when it creates the item with this op (captured and taken out
+            // before the first sync): location_id is already null then, so it needs the place to remember.
+            put("previous_location_id", e.previousLocationId)
         }
     }
 

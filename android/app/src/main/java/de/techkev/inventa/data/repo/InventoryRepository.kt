@@ -159,17 +159,30 @@ class InventoryRepository @Inject constructor(
         }
     }
 
-    /** Mirrors the server: contents move one level up. */
+    /**
+     * Mirrors the server: contents move one level up. If the server never saw this location
+     * (created offline), it cannot do that itself: the pending creates of its contents still
+     * point here and would be rejected. So the move is queued for them explicitly.
+     */
     suspend fun deleteLocation(id: String) {
         db.withTransaction {
             val loc = locations.get(id) ?: return@withTransaction
-            locations.all().filter { it.parentId == id }.forEach { locations.upsert(it.copy(parentId = loc.parentId)) }
+            val unsynced = loc.seq == 0L
+            locations.all().filter { it.parentId == id }.forEach {
+                val row = it.copy(parentId = loc.parentId)
+                locations.upsert(row)
+                if (unsynced) enqueue("location", row.id, "upsert", Payloads.location(row, includeToken = row.seq == 0L), base(it.seq))
+            }
             items.byLocation(id).forEach {
-                items.upsert(it.copy(locationId = loc.parentId))
+                val row = it.copy(locationId = loc.parentId)
+                items.upsert(row)
+                if (unsynced) enqueue("item", row.id, "upsert", Payloads.item(row), base(it.seq))
                 reindex(it.id)
             }
             items.byPreviousLocation(id).forEach {
-                items.upsert(it.copy(previousLocationId = loc.parentId))
+                val row = it.copy(previousLocationId = loc.parentId)
+                items.upsert(row)
+                if (unsynced) enqueue("item", row.id, "upsert", Payloads.item(row, checkout = true), base(it.seq))
                 reindex(it.id)
             }
             locations.delete(id)

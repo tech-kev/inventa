@@ -1,6 +1,10 @@
 package de.techkev.inventa.ui.components
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,6 +128,24 @@ fun rememberCamera(onQr: ((String) -> Unit)?, flashMode: Int = ImageCapture.FLAS
 
 @Composable
 fun CameraPreview(controller: LifecycleCameraController, modifier: Modifier = Modifier) {
+    // The camera screens are laid out for portrait (4:3 viewfinder above the controls); in landscape
+    // the viewfinder would push the shutter off screen. Large screens may ignore this (Android 16+).
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val activity = context.findActivity()
+        // Counted: during a screen transition two previews can be composed at once.
+        if (activity != null && PortraitLock.count++ == 0) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        onDispose {
+            if (activity != null && --PortraitLock.count == 0 && !activity.isChangingConfigurations) {
+                // Not while the activity is recreated by the rotation itself: unlocking then
+                // would rotate back to landscape and start a loop.
+                // The app sets no orientation anywhere else.
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
     AndroidView(
         factory = { ctx ->
             PreviewView(ctx).apply {
@@ -133,6 +155,16 @@ fun CameraPreview(controller: LifecycleCameraController, modifier: Modifier = Mo
         },
         modifier = modifier,
     )
+}
+
+private object PortraitLock {
+    var count = 0
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 suspend fun LifecycleCameraController.capture(target: File): File = suspendCancellableCoroutine { cont ->

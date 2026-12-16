@@ -25,6 +25,7 @@ import dagger.hilt.components.SingletonComponent
 import de.techkev.inventa.data.api.UnauthorizedException
 import de.techkev.inventa.data.prefs.AppPrefs
 import de.techkev.inventa.data.repo.SyncTrigger
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -44,13 +45,24 @@ class SyncWorker @AssistedInject constructor(
         if (!prefs.session.value.loggedIn) return Result.success()
         status.update { it.copy(phase = SyncPhase.Running) }
         return try {
-            val report = engine.sync()
+            // Changes made while this round runs are not lost: the scheduler keeps the running
+            // work instead of replacing it, so another round picks them up here.
+            val notices = ArrayList<String>()
+            var rounds = 0
+            do {
+                notices += engine.sync().notices
+                rounds++
+            } while (rounds < 5 && engine.hasPendingWork())
             status.update {
                 it.copy(phase = SyncPhase.Idle, lastError = null, lastSyncAt = System.currentTimeMillis(),
-                    notices = report.notices)
+                    notices = notices.distinct())
             }
             scheduler.downloadOriginals()
             Result.success()
+        } catch (e: CancellationException) {
+            // Replaced by "Jetzt synchronisieren" or stopped at logout: not an error.
+            status.update { it.copy(phase = SyncPhase.Idle) }
+            throw e
         } catch (e: UnauthorizedException) {
             status.update { it.copy(phase = SyncPhase.Error, lastError = "Das Gerät wurde abgemeldet. Bitte neu anmelden.") }
             prefs.clearLogin()
@@ -74,6 +86,8 @@ class PhotoDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = try {
         engine.downloadOriginals()
         Result.success()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: UnauthorizedException) {
         Result.failure()
     } catch (e: Exception) {
@@ -90,18 +104,23 @@ class SyncScheduler @Inject constructor(
     private val wm get() = WorkManager.getInstance(context)
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Local change: sync a few seconds later, so a capture burst becomes one round. */
-    override fun changed() = enqueue(delaySeconds = 3)
+    /**
+     * Local change: sync a few seconds later, so a capture burst becomes one round.
+     * A sync that is already waiting or running is kept (a running one would otherwise be
+     * cancelled mid-upload on every new photo); the worker repeats while work is pending.
+     */
+    override fun changed() = enqueue(delaySeconds = 3, ExistingWorkPolicy.KEEP)
 
-    fun syncNow() = enqueue(delaySeconds = 0)
+    /** Explicit request (button, network back): replaces a waiting retry with its long backoff. */
+    fun syncNow() = enqueue(delaySeconds = 0, ExistingWorkPolicy.REPLACE)
 
-    private fun enqueue(delaySeconds: Long) {
+    private fun enqueue(delaySeconds: Long, policy: ExistingWorkPolicy) {
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(online)
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
-        wm.enqueueUniqueWork("sync", ExistingWorkPolicy.REPLACE, req)
+        wm.enqueueUniqueWork("sync", policy, req)
     }
 
     fun schedulePeriodic() {

@@ -493,7 +493,7 @@ private fun CaptureDone(vm: CaptureViewModel, onToLocation: (String?) -> Unit) {
             Text("Fertig!", style = Type.h1, color = Ink.ink, modifier = Modifier.padding(top = 8.dp))
             Text("${plural(items.size, "Gegenstand", "Gegenstände")} in ${location?.let(::shortLabel).orEmpty()} erfasst.",
                 style = ts(16.sp, lineHeight = 24.sp), color = Ink.ink, textAlign = TextAlign.Center)
-            Text("Die KI schlägt nach dem Abgleich Namen und Tags vor. Bestätigen kannst du sie in der Web-Oberfläche.",
+            Text("Die KI schlägt nach dem Abgleich Namen und Tags vor. Bestätigen kannst du sie in der Inbox.",
                 style = ts(14.sp, lineHeight = 20.sp), color = Ink.ink2, textAlign = TextAlign.Center)
         }
         LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp),

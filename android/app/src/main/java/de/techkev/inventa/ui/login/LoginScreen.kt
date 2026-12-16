@@ -49,8 +49,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import de.techkev.inventa.data.api.DeviceLoginRequest
 import de.techkev.inventa.data.api.InventaApi
 import de.techkev.inventa.data.prefs.AppPrefs
+import de.techkev.inventa.data.sync.SyncEngine
 import de.techkev.inventa.data.sync.SyncScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
 import javax.inject.Inject
@@ -60,7 +63,11 @@ class LoginViewModel @Inject constructor(
     private val api: InventaApi,
     private val prefs: AppPrefs,
     private val scheduler: SyncScheduler,
+    private val engine: SyncEngine,
 ) : ViewModel() {
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).let { "${it.host?.lowercase()}:${it.port}" } }.getOrDefault(url)
+
     var server by mutableStateOf(prefs.session.value.serverUrl)
     var username by mutableStateOf("")
     var password by mutableStateOf("")
@@ -74,8 +81,15 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val res = api.deviceLogin("$url/api/auth/device", DeviceLoginRequest(username.trim(), password, "${Build.MANUFACTURER} ${Build.MODEL}".trim()))
+                // After the server signed this device out, the local mirror is kept (pending edits survive
+                // a re-login). A different server must not get them, nor show its data mixed with the old one.
+                val previous = prefs.session.value.serverUrl
+                if (previous.isNotBlank() && hostOf(previous) != hostOf(url)) {
+                    withContext(Dispatchers.IO) { engine.resetLocal() }
+                }
                 prefs.saveLogin(url, res.token, res.deviceId, res.user.id, res.user.displayName, res.user.role, "")
                 password = ""
+                scheduler.schedulePeriodic() // logout cancels all work, including the periodic sync
                 scheduler.syncNow()
             } catch (e: HttpException) {
                 error = when (e.code()) {
