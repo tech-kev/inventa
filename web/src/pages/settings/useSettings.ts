@@ -90,7 +90,17 @@ export function useSettingsForm<K extends keyof Settings>(settings: Settings, ke
     values,
     set: <T extends K>(k: T, v: Settings[T]) => setValues((s) => ({ ...s, [k]: v })),
     dirty,
-    save: (extra?: Partial<Settings>) => save.mutate({ values: { ...values, ...extra } }),
+    /** Takes the saved values back from the server, which may normalize them (trailing slash, fingerprint format). */
+    save: (extra?: Partial<Settings>, onSaved?: (saved: Settings) => void) =>
+      save.mutate(
+        { values: { ...values, ...extra } },
+        {
+          onSuccess: (saved) => {
+            setValues(pick(saved))
+            onSaved?.(saved)
+          },
+        },
+      ),
     saving: save.isPending,
   }
 }

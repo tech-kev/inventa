@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArchiveRestore, ArrowUpFromLine, ChevronLeft, ChevronRight, FolderInput, ImagePlus, PackageOpen, Pencil, ScanSearch, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { CheckinDialog, CheckoutDialog } from '@/components/CheckoutDialogs'
@@ -27,8 +27,9 @@ import { useCategories, useTypeColor } from '@/hooks/queries'
 import { useItemPanel, useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage } from '@/lib/api'
 import { formatDate, itemTitle, locationLabel, relativeDay } from '@/lib/format'
-import { type ItemForm, toForm } from '@/lib/itemForm'
+import { fillFromSuggestion, type ItemForm, toForm } from '@/lib/itemForm'
 import type { HistoryEntry, Item } from '@/lib/types'
+import { rejectHeic } from '@/lib/upload'
 import { typeInk } from '@/lib/visual'
 import { cn } from '@/lib/utils'
 
@@ -58,22 +59,48 @@ const HISTORY_TEXT: Record<string, string> = {
 /** Right side panel (520 px) with the item details; opened via ?item=<id> from anywhere. */
 export function ItemPanel() {
   const { itemId, close } = useItemPanel()
+  // The edit form lives here, so a click outside or Esc can't throw away unsaved input.
+  const [edit, setEdit] = useState<{ id: string; form: Form } | null>(null)
+  if (!itemId && edit) setEdit(null) // panel closed (also by navigating away): drop the form
+  const form = edit && edit.id === itemId ? edit.form : null
+  const setForm = useCallback(
+    (f: Form | null | ((prev: Form | null) => Form | null)) =>
+      setEdit((prev) => {
+        if (!itemId) return null
+        const before = prev?.id === itemId ? prev.form : null
+        const next = typeof f === 'function' ? f(before) : f
+        return next ? { id: itemId, form: next } : null
+      }),
+    [itemId],
+  )
   return (
     <DialogPrimitive.Root open={!!itemId} onOpenChange={(o) => !o && close()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[rgba(10,22,26,.38)] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onInteractOutside={(e) => form && e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            // Esc leaves the edit form first (discarding it, like "Abbrechen"), a second Esc closes the panel.
+            if (!form) return
+            e.preventDefault()
+            setForm(null)
+          }}
           className="fixed inset-y-0 right-0 z-40 flex w-[min(520px,100%)] flex-col gap-4 overflow-y-auto bg-card px-6 pt-5 pb-8 text-card-foreground shadow-panel outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right"
         >
-          {itemId && <PanelBody key={itemId} itemId={itemId} onClose={close} />}
+          {itemId && <PanelBody key={itemId} itemId={itemId} onClose={close} form={form} setForm={setForm} />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
 }
 
-function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void }) {
+function PanelBody({ itemId, onClose, form, setForm }: {
+  itemId: string
+  onClose: () => void
+  form: Form | null
+  setForm: (f: Form | null | ((prev: Form | null) => Form | null)) => void
+}) {
   const navigate = useNavigate()
   const refresh = useRefreshInventory()
   const { data: item, error } = useQuery({ queryKey: ['item', itemId], queryFn: () => api.get<Item>(`/api/items/${itemId}`) })
@@ -81,7 +108,6 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
     queryKey: ['item-history', itemId],
     queryFn: () => api.get<HistoryEntry[]>(`/api/items/${itemId}/history`),
   })
-  const [form, setForm] = useState<Form | null>(null)
   const [photoIdx, setPhotoIdx] = useState(0)
   const [moving, setMoving] = useState<MoveTarget | null>(null)
   const [checkingOut, setCheckingOut] = useState(false)
@@ -228,7 +254,7 @@ function PanelBody({ itemId, onClose }: { itemId: string; onClose: () => void })
               </span>
             )}
             <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => {
-              const files = [...(e.target.files ?? [])]
+              const files = rejectHeic([...(e.target.files ?? [])])
               if (files.length) upload.mutate(files)
               e.target.value = ''
             }} />
@@ -408,7 +434,7 @@ function EditForm({ item, form, set, setForm, saving, onSave }: {
           <span className="min-w-0 flex-1">
             KI-Vorschlag: <strong>{item.suggestion!.name}</strong> ({Math.round(item.suggestion!.confidence * 100)} %)
           </span>
-          <Button type="button" size="sm" variant="outline" onClick={() => setForm(toForm(item, true))}>Übernehmen</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setForm(fillFromSuggestion(form, item))}>Übernehmen</Button>
         </div>
       )}
       <Field label="Name">

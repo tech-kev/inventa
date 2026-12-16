@@ -17,7 +17,12 @@ function loadExpanded(): Set<string> {
   }
 }
 
-function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, total, dragActive, menu }: {
+function persist(set: Set<string>): Set<string> {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify([...set]))
+  return set
+}
+
+function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, total, dragActive, dropDisabled, menu }: {
   loc: Location
   depth: number
   hasChildren: boolean
@@ -27,10 +32,11 @@ function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, 
   onSelect: () => void
   total: number
   dragActive: boolean
+  dropDisabled: boolean
   menu?: ReactNode
 }) {
   const drag = useDraggable({ id: `loc:${loc.id}`, data: { kind: 'location', location: loc } })
-  const drop = useDroppable({ id: `drop:${loc.id}`, data: { kind: 'location', location: loc } })
+  const drop = useDroppable({ id: `drop:${loc.id}`, data: { kind: 'location', location: loc }, disabled: dropDisabled })
   const row = (
     <div
       ref={(node) => {
@@ -85,11 +91,13 @@ function Row({ loc, depth, hasChildren, expanded, onToggle, selected, onSelect, 
   )
 }
 
-export function LocationTree({ locations, selectedId, onSelect, dragActive, filter = '', menuFor }: {
+export function LocationTree({ locations, selectedId, onSelect, dragActive, blockedDrops, filter = '', menuFor }: {
   locations: Location[]
   selectedId: string | null
   onSelect: (id: string) => void
   dragActive: boolean
+  /** Locations that are no valid drop target right now (the dragged location and its sub-locations). */
+  blockedDrops?: Set<string>
   filter?: string
   menuFor?: (loc: Location) => ReactNode
 }) {
@@ -113,20 +121,23 @@ export function LocationTree({ locations, selectedId, onSelect, dragActive, filt
     return set
   }, [filter, locations])
 
-  // Make sure the selected location is visible.
-  const autoExpanded = useMemo(() => {
-    const set = new Set(expanded)
-    for (const a of ancestorIds(locations, selectedId)) set.add(a)
-    return set
-  }, [expanded, selectedId, locations])
+  // Make sure the selected location is visible: open its ancestors once when the selection changes,
+  // so they can still be collapsed afterwards.
+  // Keyed on "selected and loaded", so a just created location still opens once the list has it.
+  const selectedKey = selectedId && locations.some((l) => l.id === selectedId) ? selectedId : null
+  const [prevSelected, setPrevSelected] = useState<string | null>(null)
+  if (prevSelected !== selectedKey) {
+    setPrevSelected(selectedKey)
+    const missing = ancestorIds(locations, selectedKey).filter((a) => !expanded.has(a))
+    if (missing.length) setExpanded(persist(new Set([...expanded, ...missing])))
+  }
 
   const toggle = (id: string) => {
-    setExpanded(() => {
-      const next = new Set(autoExpanded)
+    setExpanded((prev) => {
+      const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]))
-      return next
+      return persist(next)
     })
   }
 
@@ -135,7 +146,7 @@ export function LocationTree({ locations, selectedId, onSelect, dragActive, filt
       .filter((loc) => !visible || visible.has(loc.id))
       .map((loc) => {
         const kids = children.get(loc.id) ?? []
-        const open = visible ? true : autoExpanded.has(loc.id)
+        const open = visible ? true : expanded.has(loc.id)
         return (
           <div key={loc.id} role="group" className="flex flex-col gap-0.5">
             <Row
@@ -151,6 +162,7 @@ export function LocationTree({ locations, selectedId, onSelect, dragActive, filt
               }}
               total={counts.get(loc.id) ?? 0}
               dragActive={dragActive}
+              dropDisabled={!!blockedDrops?.has(loc.id)}
               menu={menuFor?.(loc)}
             />
             {open && kids.length > 0 && render(loc.id, depth + 1)}

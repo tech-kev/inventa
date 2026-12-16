@@ -8,12 +8,8 @@ import { useItemPanel } from '@/hooks/useInventory'
 import { useDebounced } from '@/hooks/useDebounced'
 import { api } from '@/lib/api'
 import { itemTitle, pathLabel } from '@/lib/format'
+import { dialogOpen, isTypingTarget } from '@/lib/keyboard'
 import type { SearchResult } from '@/lib/types'
-
-function isTyping(target: EventTarget | null): boolean {
-  const t = target as HTMLElement | null
-  return !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
-}
 
 /** Global quick search: Ctrl+K, or "/" outside text fields (on the search page "/" focuses its own field). */
 export function CommandSearch() {
@@ -30,7 +26,7 @@ export function CommandSearch() {
       if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
         setOpen(true)
-      } else if (e.key === '/' && !isTyping(e.target) && !onSearchPage && !document.querySelector('[role="dialog"]')) {
+      } else if (e.key === '/' && !isTypingTarget(e.target) && !onSearchPage && !dialogOpen()) {
         e.preventDefault()
         setOpen(true)
       }

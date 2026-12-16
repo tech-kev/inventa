@@ -48,8 +48,9 @@ import { type UploadEntry, useBulkUpload } from '@/hooks/useBulkUpload'
 import { useItemPanel, useMove, useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage, photoUrl } from '@/lib/api'
 import { itemTitle, locationLabel, plural } from '@/lib/format'
-import { buildChildren, totals } from '@/lib/tree'
+import { buildChildren, selfAndDescendants, totals } from '@/lib/tree'
 import type { Item, Location, LocationDetail } from '@/lib/types'
+import { rejectHeic } from '@/lib/upload'
 import { typeInk } from '@/lib/visual'
 import { cn } from '@/lib/utils'
 
@@ -125,6 +126,12 @@ export function LocationsPage() {
     },
   }
 
+  // A location cannot be dropped onto itself or one of its sub-locations.
+  const blockedDrops = useMemo(
+    () => (dragging?.kind === 'location' ? selfAndDescendants(locations, dragging.location.id) : undefined),
+    [dragging, locations],
+  )
+
   const onDragStart = (e: DragStartEvent) => setDragging(e.active.data.current as Dragging)
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null)
@@ -136,7 +143,7 @@ export function LocationsPage() {
       if (target === null || target === src.item.location_id) return
       move.mutate({ item_ids: [src.item.id], target_id: target })
     } else {
-      if (target === src.location.id || target === src.location.parent_id) return
+      if (target === src.location.parent_id || (target && selfAndDescendants(locations, src.location.id).has(target))) return
       move.mutate({ location_ids: [src.location.id], target_id: target })
     }
   }
@@ -167,6 +174,7 @@ export function LocationsPage() {
               selectedId={id ?? null}
               onSelect={(lid) => navigate(`/orte/${lid}`)}
               dragActive={!!dragging}
+              blockedDrops={blockedDrops}
               filter={treeFilter}
               menuFor={(loc) => locationMenu(loc, actions)}
             />
@@ -409,7 +417,7 @@ function LocationContent({ id, actions, onOpenItem, onMoveItem }: {
             </DropdownMenuContent>
           </DropdownMenu>
           <input ref={locPhotoRef} type="file" accept="image/*" className="hidden" onChange={(e) => {
-            const f = e.target.files?.[0]
+            const [f] = rejectHeic([...(e.target.files ?? [])].slice(0, 1))
             if (f) uploadLocPhoto.mutate(f)
             e.target.value = ''
           }} />

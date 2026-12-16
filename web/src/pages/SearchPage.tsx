@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check, ChevronRight, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AiBadge } from '@/components/ItemTile'
 import { Card, Chip, type ChipTone } from '@/components/kit'
 import { LocationNumber, TypeTile } from '@/components/LocationBadge'
@@ -11,6 +11,7 @@ import { useDebounced } from '@/hooks/useDebounced'
 import { useItemPanel } from '@/hooks/useInventory'
 import { api } from '@/lib/api'
 import { itemTitle, pathLabel, plural } from '@/lib/format'
+import { dialogOpen, isTypingTarget } from '@/lib/keyboard'
 import { buildChildren, totals } from '@/lib/tree'
 import type { Item, Location, SearchResult } from '@/lib/types'
 import { typeInk } from '@/lib/visual'
@@ -24,6 +25,7 @@ const STATUS_API: Record<Status, string> = { bestaetigt: 'confirmed', offen: 'op
 /** Search state lives in the URL so "Zurück" and sharing work. */
 function useSearchState() {
   const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const areas = params.getAll('bereich')
   const cats = params.getAll('kategorie')
   const status = (params.get('status') as Status | null) ?? null
@@ -33,15 +35,16 @@ function useSearchState() {
       const n = new URLSearchParams(p)
       fn(n)
       return n
-    }, { replace })
+    }, replace ? { replace, state } : undefined)
+  // Filter changes replace the entry, so "Zurück" leaves the search instead of undoing filters one by one.
   const toggleMulti = (key: string, value: string) =>
     update((p) => {
       const list = p.getAll(key)
       p.delete(key)
       for (const v of list.includes(value) ? list.filter((x) => x !== value) : [...list, value]) p.append(key, v)
-    })
-  const setOne = (key: string, value: string | null) => update((p) => (value ? p.set(key, value) : p.delete(key)))
-  const reset = () => update((p) => ['bereich', 'kategorie', 'status', 'erfasst'].forEach((k) => p.delete(k)))
+    }, true)
+  const setOne = (key: string, value: string | null) => update((p) => (value ? p.set(key, value) : p.delete(key)), true)
+  const reset = () => update((p) => ['bereich', 'kategorie', 'status', 'erfasst'].forEach((k) => p.delete(k)), true)
   const count = areas.length + cats.length + (status ? 1 : 0) + (since ? 1 : 0)
   return { params, update, areas, cats, status, since, toggleMulti, setOne, reset, count }
 }
@@ -72,8 +75,7 @@ export function SearchPage() {
   useEffect(() => inputRef.current?.focus(), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (e.key !== '/' || t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || document.querySelector('[role="dialog"]')) return
+      if (e.key !== '/' || isTypingTarget(e.target) || dialogOpen()) return
       e.preventDefault()
       inputRef.current?.focus()
     }

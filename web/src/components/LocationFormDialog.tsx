@@ -1,5 +1,5 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { LocationPicker } from '@/components/LocationPicker'
 import { TypeIcon } from '@/components/LocationBadge'
@@ -9,8 +9,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { useLocationTypes } from '@/hooks/queries'
+import { useLocations, useLocationTypes } from '@/hooks/queries'
+import { useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage } from '@/lib/api'
+import { selfAndDescendants } from '@/lib/tree'
 import type { Location } from '@/lib/types'
 
 export function LocationFormDialog({ open, onOpenChange, location, defaultParentId, onSaved }: {
@@ -20,8 +22,9 @@ export function LocationFormDialog({ open, onOpenChange, location, defaultParent
   defaultParentId?: string | null
   onSaved?: (loc: Location) => void
 }) {
-  const qc = useQueryClient()
+  const refresh = useRefreshInventory()
   const { data: types = [] } = useLocationTypes()
+  const { data: locations = [] } = useLocations()
   const [name, setName] = useState('')
   const [typeId, setTypeId] = useState<string | null>(null)
   const [parentId, setParentId] = useState<string | null>(null)
@@ -35,14 +38,17 @@ export function LocationFormDialog({ open, onOpenChange, location, defaultParent
     setNote(location?.note ?? '')
   }, [open, location, defaultParentId, types])
 
+  // A location cannot be placed into itself or one of its sub-locations.
+  const exclude = useMemo(() => (location ? selfAndDescendants(locations, location.id) : undefined), [locations, location])
+
   const save = useMutation({
     mutationFn: () => {
       const body = { name, type_id: typeId, parent_id: parentId, note }
       return location ? api.patch<Location>(`/api/locations/${location.id}`, body) : api.post<Location>('/api/locations', body)
     },
     onSuccess: (loc) => {
-      qc.invalidateQueries({ queryKey: ['locations'] })
-      qc.invalidateQueries({ queryKey: ['location'] })
+      // Names and paths show up in items, search results and the inbox too.
+      refresh()
       toast.success(location ? 'Ort gespeichert' : `Ort ${loc.number_label} angelegt`)
       onOpenChange(false)
       onSaved?.(loc)
@@ -84,7 +90,7 @@ export function LocationFormDialog({ open, onOpenChange, location, defaultParent
           </div>
           <div className="space-y-1.5">
             <Label>Liegt in</Label>
-            <LocationPicker value={parentId} onChange={setParentId} allowNone exclude={location ? new Set([location.id]) : undefined} />
+            <LocationPicker value={parentId} onChange={setParentId} allowNone exclude={exclude} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="loc-note">Notiz</Label>

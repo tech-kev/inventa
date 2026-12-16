@@ -23,7 +23,7 @@ export function GeneralTab({ settings }: { settings: Settings }) {
         description="Damit Tag-URLs direkt die App öffnen. Wird unter /.well-known/assetlinks.json ausgeliefert."
         dirty={links.dirty}
         saving={links.saving}
-        onSave={() => links.save()}
+        onSave={() => links.save(undefined, (saved) => setFps(saved.app_cert_fingerprints.join('\n')))}
       >
         <Field label="Paketname">
           <input className="field-input" value={links.values.app_package_name} onChange={(e) => links.set('app_package_name', e.target.value)} />

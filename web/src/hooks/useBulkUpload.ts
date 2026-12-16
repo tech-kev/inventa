@@ -4,6 +4,7 @@ import { useMe } from '@/hooks/queries'
 import { useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage, uploadFile } from '@/lib/api'
 import type { Item } from '@/lib/types'
+import { isImage, rejectHeic } from '@/lib/upload'
 
 export interface UploadEntry {
   key: string
@@ -11,6 +12,16 @@ export interface UploadEntry {
   progress: number
   state: 'waiting' | 'uploading' | 'done' | 'error'
   error?: string
+}
+
+/** Deletes an item for good: into the trash, then purged from there. Best effort. */
+async function discard(id: string) {
+  try {
+    await api.del(`/api/items/${id}`)
+    await api.del(`/api/trash/items/${id}`)
+  } catch {
+    /* the item stays; the user sees it without a photo */
+  }
 }
 
 /** One photo = one item in `locationId`: POST /api/items, then POST /api/items/{id}/photos, one after another. */
@@ -26,8 +37,9 @@ export function useBulkUpload(locationId: string) {
 
   const start = useCallback(
     async (files: File[]) => {
-      const images = files.filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name))
-      if (images.length < files.length) toast.error(`${files.length - images.length} Datei(en) übersprungen: kein Bild.`)
+      const allImages = files.filter(isImage)
+      if (allImages.length < files.length) toast.error(`${files.length - allImages.length} Datei(en) übersprungen: kein Bild.`)
+      const images = rejectHeic(allImages)
       const tooBig = images.filter((f) => f.size > maxMb * 1024 * 1024)
       for (const f of tooBig) toast.error(`${f.name} ist größer als ${maxMb} MB.`)
       const ok = images.filter((f) => !tooBig.includes(f))
@@ -42,12 +54,15 @@ export function useBulkUpload(locationId: string) {
       while (queue.current.length) {
         const { file, key } = queue.current.shift()!
         patch(key, { state: 'uploading' })
+        let created: Item | null = null
         try {
-          const item = await api.post<Item>('/api/items', { location_id: locationId })
-          await uploadFile(`/api/items/${item.id}/photos`, file, (p) => patch(key, { progress: p }))
+          created = await api.post<Item>('/api/items', { location_id: locationId })
+          await uploadFile(`/api/items/${created.id}/photos`, file, (p) => patch(key, { progress: p }))
           patch(key, { state: 'done', progress: 1 })
           done++
         } catch (e) {
+          // Without its photo the new item would stay behind empty: remove it, also from the trash.
+          if (created) await discard(created.id)
           patch(key, { state: 'error', error: errorMessage(e) })
           toast.error(`${file.name}: ${errorMessage(e)}`)
           failed++

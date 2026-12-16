@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useLocations } from '@/hooks/queries'
 import { useMove } from '@/hooks/useInventory'
-import { buildChildren, descendants } from '@/lib/tree'
+import { selfAndDescendants } from '@/lib/tree'
 
 export type MoveTarget = { kind: 'item'; id: string; label: string; current: string | null } | { kind: 'location'; id: string; label: string; current: string | null }
 
@@ -22,12 +22,10 @@ function MoveForm({ target, onClose }: { target: MoveTarget; onClose: () => void
   const move = useMove()
   const { data: locations = [] } = useLocations()
   // A location cannot move into itself or one of its sub-locations.
-  const exclude = useMemo(() => {
-    if (target.kind !== 'location') return undefined
-    const set = descendants(buildChildren(locations), target.id)
-    set.add(target.id)
-    return set
-  }, [locations, target])
+  const exclude = useMemo(
+    () => (target.kind === 'location' ? selfAndDescendants(locations, target.id) : undefined),
+    [locations, target],
+  )
   return (
     <form
       className="contents"

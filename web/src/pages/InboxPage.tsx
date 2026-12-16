@@ -11,6 +11,7 @@ import { type InboxStats, useCategories, useInboxStats, useTypeColor } from '@/h
 import { useRefreshInventory } from '@/hooks/useInventory'
 import { api, errorMessage } from '@/lib/api'
 import { pathLabel, plural, usd } from '@/lib/format'
+import { dialogOpen, isTypingTarget } from '@/lib/keyboard'
 import { type ItemForm, restoreBody, toForm } from '@/lib/itemForm'
 import type { Item } from '@/lib/types'
 import { confidenceTone, typeInk } from '@/lib/visual'
@@ -18,15 +19,6 @@ import { cn } from '@/lib/utils'
 
 const TONE_TEXT = { high: 'text-conf-high', mid: 'text-conf-mid', low: 'text-conf-low' }
 const TONE_BG = { high: 'bg-conf-high', mid: 'bg-conf-mid', low: 'bg-conf-low' }
-
-/** Text entry has the focus (checkboxes don't count). */
-function isTyping(t: EventTarget | null) {
-  const el = t as HTMLElement | null
-  if (!el) return false
-  if (el.isContentEditable) return true
-  if (el.tagName === 'INPUT') return !['checkbox', 'radio'].includes((el as HTMLInputElement).type)
-  return ['TEXTAREA', 'SELECT'].includes(el.tagName)
-}
 
 /** Buttons and checkboxes handle Enter/Space themselves. */
 const nativeActivation = (t: EventTarget | null) => ['BUTTON', 'INPUT', 'A'].includes((t as HTMLElement | null)?.tagName ?? '')
@@ -174,7 +166,7 @@ export function InboxPage() {
   // Keyboard: ↑/↓ select, Enter confirms, E edits the name, Space marks. Not while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector('[role="dialog"]') || !current) return
+      if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target) || dialogOpen() || !current) return
       const ix = order.findIndex((i) => i.id === current.id)
       if (e.key === 'ArrowDown') {
         e.preventDefault()
@@ -327,6 +319,18 @@ export function InboxPage() {
   )
 }
 
+/**
+ * Enter in a secondary field (category, quantity) must not confirm the suggestion by accident:
+ * only Ctrl/Cmd+Enter does. Without this the browser submits the form implicitly.
+ */
+function guardEnter(onConfirm: () => void) {
+  return (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    if (e.ctrlKey || e.metaKey) onConfirm()
+  }
+}
+
 function ReviewPane({ item, form, threshold, nameRef, setField, onConfirm, onSkip, onReanalyze, busy, onOpenLocation }: {
   item: Item
   form: ItemForm
@@ -389,20 +393,34 @@ function ReviewPane({ item, form, threshold, nameRef, setField, onConfirm, onSki
           </button>
         </div>
         <Field label="Name">
-          <input ref={nameRef} className="field-input h-12 text-base font-semibold" value={form.name} onChange={(e) => setField('name', e.target.value)} />
+          <input ref={nameRef} className="field-input h-12 text-base font-semibold" value={form.name} onChange={(e) => setField('name', e.target.value)}
+            onKeyDown={(e) => {
+              // Enter submits the form anyway; Ctrl/Cmd+Enter as well, like in the other fields.
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                onConfirm()
+              }
+            }} />
         </Field>
         <div className="flex flex-wrap gap-3">
           <Field label="Kategorie" className="flex-[1_1_180px]">
-            <input className="field-input" list="inbox-categories" value={form.category} onChange={(e) => setField('category', e.target.value)} />
+            <input className="field-input" list="inbox-categories" value={form.category} onChange={(e) => setField('category', e.target.value)}
+              onKeyDown={guardEnter(onConfirm)} />
             <datalist id="inbox-categories">{categoryOptions.map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
           <Field label="Menge" className="flex-[0_1_120px]">
             <input className="field-input" type="number" min={0} inputMode="numeric" value={form.quantity}
-              onChange={(e) => setField('quantity', Math.max(0, Number(e.target.value) || 0))} />
+              onChange={(e) => setField('quantity', Math.max(0, Number(e.target.value) || 0))} onKeyDown={guardEnter(onConfirm)} />
           </Field>
         </div>
         <Field label="Beschreibung">
-          <textarea className="field-input" rows={3} value={form.description} onChange={(e) => setField('description', e.target.value)} />
+          <textarea className="field-input" rows={3} value={form.description} onChange={(e) => setField('description', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                onConfirm()
+              }
+            }} />
         </Field>
         <div className="flex flex-col gap-2">
           <span id="inbox-tags" className="field-label">Tags</span>

@@ -41,6 +41,13 @@ export function descendants(children: Map<string | null, Location[]>, id: string
   return out
 }
 
+/** `id` plus all its descendants: the locations it cannot be moved into. */
+export function selfAndDescendants(locations: Location[], id: string): Set<string> {
+  const out = descendants(buildChildren(locations), id)
+  out.add(id)
+  return out
+}
+
 /** "Keller › Regal 2 › #012 Elektro" for every location. */
 export function locationPathMap(locations: Location[]): Map<string, string> {
   const byId = new Map(locations.map((l) => [l.id, l]))

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { api, errorMessage } from '@/lib/api'
 
@@ -14,31 +14,47 @@ export function useRefreshInventory() {
   }, [qc])
 }
 
-/** The detail panel lives in the URL (?item=<id>) so links to it work. */
+const PANEL_STATE = 'inventaItemPanel'
+
+/** History entries pushed by `open` carry this marker, so `close` can step back instead of adding an entry. */
+function pushedByPanel(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && PANEL_STATE in state
+}
+
+/**
+ * The detail panel lives in the URL (?item=<id>) so links to it work.
+ * Opening pushes one history entry, closing steps back over it: "Zurück" closes the panel,
+ * and after closing the same page does not come again. Switching items inside the panel replaces.
+ */
 export function useItemPanel() {
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const itemId = params.get('item')
+  const wasPushed = pushedByPanel(location.state)
   const open = useCallback(
     (id: string) =>
-      setParams((p) => {
-        const n = new URLSearchParams(p)
-        n.set('item', id)
-        return n
-      }),
-    [setParams],
-  )
-  const close = useCallback(
-    () =>
       setParams(
         (p) => {
           const n = new URLSearchParams(p)
-          n.delete('item')
+          n.set('item', id)
           return n
         },
-        { replace: true },
+        itemId ? { replace: true, state: location.state } : { state: { [PANEL_STATE]: true } },
       ),
-    [setParams],
+    [setParams, itemId, location.state],
   )
+  const close = useCallback(() => {
+    if (wasPushed) return void navigate(-1)
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p)
+        n.delete('item')
+        return n
+      },
+      { replace: true },
+    )
+  }, [setParams, navigate, wasPushed])
   return { itemId, open, close }
 }
 

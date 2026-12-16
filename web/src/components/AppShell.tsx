@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CloudCheck, Inbox, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag, Trash2 } from 'lucide-react'
+import { CloudCheck, Inbox, KeyRound, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { CommandSearch } from '@/components/CommandSearch'
 import { ItemPanel } from '@/components/ItemPanel'
 import { Kbd } from '@/components/kit'
+import { PasswordDialog } from '@/components/PasswordDialog'
 import { type Counts, useCounts, useMe } from '@/hooks/queries'
-import { api } from '@/lib/api'
+import { api, errorMessage } from '@/lib/api'
 import { plural, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -76,10 +79,18 @@ export function AppShell() {
   const nav = NAV.filter((n) => !n.admin || isAdmin)
   const name = me?.user.display_name ?? ''
 
+  const [passwordOpen, setPasswordOpen] = useState(false)
+
+  // Leave in any case; a failed request (server gone, session already expired) is only reported.
   const logout = async () => {
-    await api.post('/api/auth/logout')
-    qc.clear()
-    navigate('/login')
+    try {
+      await api.post('/api/auth/logout')
+    } catch (e) {
+      toast.error(`Abmelden am Server fehlgeschlagen: ${errorMessage(e)}`)
+    } finally {
+      qc.clear()
+      navigate('/login')
+    }
   }
 
   return (
@@ -134,6 +145,10 @@ export function AppShell() {
               <span className="truncate text-sm font-semibold">{name}</span>
               <span className="text-xs text-muted-foreground">{isAdmin ? 'Administrator' : 'Mitglied'}</span>
             </span>
+            <button type="button" onClick={() => setPasswordOpen(true)} aria-label="Passwort ändern" title="Passwort ändern"
+              className="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground">
+              <KeyRound className="size-[18px]" aria-hidden />
+            </button>
             <button type="button" onClick={logout} aria-label="Abmelden" title="Abmelden"
               className="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground">
               <LogOut className="size-[18px]" aria-hidden />
@@ -179,6 +194,7 @@ export function AppShell() {
       </main>
       <CommandSearch />
       <ItemPanel />
+      <PasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
     </div>
   )
 }

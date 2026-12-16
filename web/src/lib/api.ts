@@ -1,3 +1,5 @@
+import { HEIC_MESSAGE, isHeic } from './upload'
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -12,6 +14,8 @@ async function request<T>(method: string, url: string, body?: Json | FormData): 
   const headers: Record<string, string> = { 'x-inventa-csrf': '1' }
   let payload: BodyInit | undefined
   if (body instanceof FormData) {
+    // The server cannot decode HEIC/HEIF; fail early instead of uploading megabytes for a 4xx.
+    for (const v of body.values()) if (v instanceof File && isHeic(v)) throw new ApiError(415, HEIC_MESSAGE)
     payload = body
   } else if (body !== undefined) {
     headers['content-type'] = 'application/json'
@@ -51,6 +55,7 @@ export const api = {
 /** Multipart upload of one file with progress (0..1); fetch cannot report upload progress. */
 export function uploadFile<T>(url: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (isHeic(file)) return reject(new ApiError(415, HEIC_MESSAGE))
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
     xhr.setRequestHeader('x-inventa-csrf', '1')

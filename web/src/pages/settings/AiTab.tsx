@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, errorMessage } from '@/lib/api'
 import { formatDate, usd } from '@/lib/format'
+import { rejectHeic } from '@/lib/upload'
 import { Field, Section, SwitchRow } from './Field'
 import { type Settings, useSaveSettings, useSettingsForm } from './useSettings'
 
@@ -137,7 +138,7 @@ export function AiTab({ settings }: { settings: Settings }) {
             </Button>
           )}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => {
-            const f = e.target.files?.[0]
+            const [f] = rejectHeic([...(e.target.files ?? [])].slice(0, 1))
             if (f) test.mutate(f)
             e.target.value = ''
           }} />

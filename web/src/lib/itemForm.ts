@@ -16,6 +16,20 @@ export function toForm(item: Item, withSuggestion = false): ItemForm {
   }
 }
 
+/** Fills only the fields that are still empty from the AI suggestion; typed input stays. */
+export function fillFromSuggestion(form: ItemForm, item: Item): ItemForm {
+  const s = item.suggestion
+  if (!s) return form
+  return {
+    ...form,
+    name: form.name.trim() ? form.name : s.name || form.name,
+    description: form.description.trim() ? form.description : s.description || form.description,
+    category: form.category.trim() ? form.category : s.category || form.category,
+    tags: form.tags.length ? form.tags : s.tags,
+    synonyms: form.synonyms.length ? form.synonyms : s.synonyms,
+  }
+}
+
 /** Body that restores an item to `item` (used by "Rückgängig"). */
 export function restoreBody(item: Item): Record<string, unknown> {
   return {
