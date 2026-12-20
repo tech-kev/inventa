@@ -34,7 +34,7 @@ class OidcLoginTest {
     @Test
     fun challengeIsS256() {
         // RFC 7636, appendix B
-        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuNw-cM", OidcLogin.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", OidcLogin.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
         val verifier = OidcLogin.newVerifier()
         assertEquals(43, verifier.length)
         assertTrue(verifier.all { it.isLetterOrDigit() || it == '-' || it == '_' })
