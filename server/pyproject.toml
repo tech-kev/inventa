@@ -1,6 +1,6 @@
 [project]
 name = "inventa"
-version = "0.5.3"
+version = "0.6.0"
 description = "Self-hosted household inventory with AI-assisted item recognition"
 requires-python = ">=3.12"
 dependencies = [
