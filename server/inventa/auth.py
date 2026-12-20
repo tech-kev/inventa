@@ -3,7 +3,8 @@
 Two credential types resolve to the same Principal: the web session cookie
 and the app's device bearer token. Both are opaque random tokens stored only
 as hashes. A future OIDC login only needs to create an AuthSession after the
-callback; nothing else depends on how the user proved their identity.
+callback (see routers/oidc_routes.py); nothing else depends on how the user
+proved their identity.
 """
 
 from __future__ import annotations
@@ -137,7 +138,8 @@ _DUMMY_HASH = security.hash_password("timing-equaliser")
 # --- sessions ------------------------------------------------------------------
 
 
-def create_session(db: Session, request: Request, response: Response, user: User) -> None:
+def create_session(db: Session, request: Request, response: Response, user: User,
+                   oidc_id_token: str | None = None) -> None:
     token = security.base62_token(256)
     db.add(
         AuthSession(
@@ -145,6 +147,7 @@ def create_session(db: Session, request: Request, response: Response, user: User
             user_id=user.id,
             expires_at=utcnow() + timedelta(days=SESSION_DAYS),
             user_agent=(request.headers.get("user-agent") or "")[:255],
+            oidc_id_token=oidc_id_token,
         )
     )
     response.set_cookie(

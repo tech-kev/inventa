@@ -8,6 +8,7 @@ import de.techkev.inventa.data.api.InboxStats
 import de.techkev.inventa.data.api.InventaApi
 import de.techkev.inventa.data.api.MeResponse
 import de.techkev.inventa.data.api.NfcPassword
+import de.techkev.inventa.data.api.OidcExchangeRequest
 import de.techkev.inventa.data.api.PullChange
 import de.techkev.inventa.data.api.PullResponse
 import de.techkev.inventa.data.api.PushRequest
@@ -114,7 +115,9 @@ class FakeServer : InventaApi {
     }
 
     override suspend fun setupStatus() = SetupStatus(true)
+    override suspend fun setupStatusAt(url: String) = SetupStatus(true)
     override suspend fun deviceLogin(url: String, body: DeviceLoginRequest) = DeviceLoginResponse("t", "d1", UserDto("u1"))
+    override suspend fun oidcExchange(url: String, body: OidcExchangeRequest) = DeviceLoginResponse("t", "d1", UserDto("u1"))
     override suspend fun deviceLogout() {}
     override suspend fun nfcPassword(token: String) = NfcPassword("01020304", "4956")
     override suspend fun itemHistory(id: String) = emptyList<HistoryEntry>()

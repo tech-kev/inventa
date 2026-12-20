@@ -57,7 +57,8 @@ object NetworkModule {
                 request = request.newBuilder().header("Authorization", "Bearer $token").build()
             }
             val response = chain.proceed(request)
-            if (response.code == 401 && token != null && !request.url.encodedPath.endsWith("/auth/device")) {
+            val loginPath = request.url.encodedPath.let { it.endsWith("/auth/device") || it.endsWith("/auth/oidc/exchange") }
+            if (response.code == 401 && token != null && !loginPath) {
                 response.close()
                 throw UnauthorizedException()
             }

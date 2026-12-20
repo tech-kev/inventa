@@ -14,7 +14,7 @@ from . import auth, config, events, migrate, security  # noqa: F401 - events reg
 from . import settings_store as st
 from .db import WriteSession, init_engine
 from .models import LocationType
-from .routers import admin, ai, auth_routes, backups, items, labels, locations, photos, sync, tags, trash
+from .routers import admin, ai, auth_routes, backups, items, labels, locations, oidc_routes, photos, sync, tags, trash
 from .worker import scheduler
 
 log = logging.getLogger("inventa")
@@ -145,7 +145,7 @@ def create_app(run_lifespan: bool = True) -> FastAPI:
     def health():
         return {"ok": True, "version": config.VERSION}
 
-    for r in (auth_routes, locations, items, photos, admin, tags, labels, backups, sync, ai, trash):
+    for r in (auth_routes, oidc_routes, locations, items, photos, admin, tags, labels, backups, sync, ai, trash):
         app.include_router(r.router)
     app.include_router(ai.public)
 

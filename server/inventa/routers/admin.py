@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from .. import auth, config, security
 from .. import settings_store as st
 from ..db import get_db
-from ..models import ActivityLog, AuthSession, Device, Item, Location, Photo, SyncConflict, User, utcnow
+from ..models import ActivityLog, AuthSession, Device, Item, Location, OidcIdentity, Photo, SyncConflict, User, utcnow
 from ..serializers import ts, user_out
 from .auth_routes import normalize_base_url, validate_password, validate_username
+from .oidc_routes import unlink_identity
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -142,7 +143,8 @@ def patch_settings(body: SettingsPatch, p: auth.Principal = Depends(auth.admin),
 class UserIn(BaseModel):
     username: str
     display_name: str = ""
-    password: str
+    # Empty: no password login, the account is used via Authentik only (link it with link-oidc).
+    password: str = ""
     role: str = Field(default="member", pattern="^(admin|member)$")
 
 
@@ -178,18 +180,21 @@ def _last_active(db: Session) -> dict[str, object]:
 @router.get("/users")
 def list_users(_: auth.Principal = Depends(auth.admin), db: Session = Depends(get_db)):
     last = _last_active(db)
-    return [{**user_out(u), "last_active": ts(last.get(u.id))}
+    linked = set(db.scalars(select(OidcIdentity.user_id)))
+    return [{**user_out(u), "last_active": ts(last.get(u.id)), "has_password": bool(u.password_hash),
+             "oidc_linked": u.id in linked}
             for u in db.scalars(select(User).where(User.deleted_at.is_(None)).order_by(User.username))]
 
 
 @router.post("/users")
 def create_user(body: UserIn, _: auth.Principal = Depends(auth.admin), db: Session = Depends(get_db)):
     username = validate_username(body.username)
-    validate_password(body.password)
+    if body.password:
+        validate_password(body.password)
     if db.scalar(select(User).where(User.username == username)):
         raise HTTPException(409, "Benutzername bereits vergeben.")
     u = User(username=username, display_name=body.display_name.strip() or username,
-             password_hash=security.hash_password(body.password), role=body.role)
+             password_hash=security.hash_password(body.password) if body.password else "", role=body.role)
     db.add(u)
     db.commit()
     return user_out(u)
@@ -242,10 +247,23 @@ def delete_user(user_id: str, p: auth.Principal = Depends(auth.admin), db: Sessi
         raise HTTPException(409, "Es muss mindestens ein aktiver Administrator bleiben.")
     u.deleted_at = utcnow()
     u.disabled = True
+    # Frees the Authentik account, so it can be linked to another user.
+    unlink_identity(db, u.id)
     for s in db.scalars(select(AuthSession).where(AuthSession.user_id == u.id)):
         db.delete(s)
     for d in db.scalars(select(Device).where(Device.user_id == u.id, Device.revoked_at.is_(None))):
         d.revoked_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/users/{user_id}/oidc")
+def unlink_user_oidc(user_id: str, _: auth.Principal = Depends(auth.admin), db: Session = Depends(get_db)):
+    """Remove the Authentik link (linking itself happens by login or with the CLI)."""
+    u = db.get(User, user_id)
+    if u is None or u.deleted_at:
+        raise HTTPException(404, "Benutzer nicht gefunden.")
+    unlink_identity(db, u.id)
     db.commit()
     return {"ok": True}
 

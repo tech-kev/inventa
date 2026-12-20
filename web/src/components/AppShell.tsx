@@ -1,14 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CloudCheck, Inbox, KeyRound, LogOut, MapPin, MapPinOff, Package, PackageOpen, Search, Settings, Tag, Trash2 } from 'lucide-react'
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { CommandSearch } from '@/components/CommandSearch'
 import { ItemPanel } from '@/components/ItemPanel'
 import { Kbd } from '@/components/kit'
 import { PasswordDialog } from '@/components/PasswordDialog'
-import { type Counts, useCounts, useMe } from '@/hooks/queries'
+import { type Counts, useCounts, useMe, useOidcOptions } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
+import { oidcErrorMessage } from '@/lib/oidc'
 import { plural, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -80,16 +81,38 @@ export function AppShell() {
   const name = me?.user.display_name ?? ''
 
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const oidc = useOidcOptions()
+  const accountLabel = oidc?.enabled ? 'Anmeldung' : 'Passwort ändern'
+
+  // Back from "Mit Authentik verbinden": the server redirects to /?oidc=linked or /?oidc_error=…
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const linked = params.get('oidc') === 'linked'
+    const problem = oidcErrorMessage(params.get('oidc_error'))
+    if (!linked && !problem) return
+    if (linked) {
+      toast.success('Mit Authentik verbunden. Du kannst dich jetzt darüber anmelden.')
+      qc.invalidateQueries({ queryKey: ['me'] })
+    } else toast.error(problem)
+    const rest = new URLSearchParams(params)
+    rest.delete('oidc')
+    rest.delete('oidc_error')
+    setParams(rest, { replace: true })
+  }, [params, setParams, qc])
 
   // Leave in any case; a failed request (server gone, session already expired) is only reported.
   const logout = async () => {
+    let providerLogout: string | null = null
     try {
-      await api.post('/api/auth/logout')
+      const res = await api.post<{ logout_url?: string | null }>('/api/auth/logout')
+      providerLogout = res.logout_url ?? null
     } catch (e) {
       toast.error(`Abmelden am Server fehlgeschlagen: ${errorMessage(e)}`)
     } finally {
       qc.clear()
-      navigate('/login')
+      // OIDC_RP_LOGOUT: also sign out at Authentik, which comes back to /login.
+      if (providerLogout) window.location.href = providerLogout
+      else navigate('/login')
     }
   }
 
@@ -145,7 +168,7 @@ export function AppShell() {
               <span className="truncate text-sm font-semibold">{name}</span>
               <span className="text-xs text-muted-foreground">{isAdmin ? 'Administrator' : 'Mitglied'}</span>
             </span>
-            <button type="button" onClick={() => setPasswordOpen(true)} aria-label="Passwort ändern" title="Passwort ändern"
+            <button type="button" onClick={() => setPasswordOpen(true)} aria-label={accountLabel} title={accountLabel}
               className="flex size-9 cursor-pointer items-center justify-center rounded-[10px] text-muted-foreground hover:bg-muted hover:text-foreground">
               <KeyRound className="size-[18px]" aria-hidden />
             </button>

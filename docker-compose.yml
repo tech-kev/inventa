@@ -23,6 +23,18 @@ services:
     environment:
       # Time zone for the nightly backup hour.
       TZ: "${TZ:-Europe/Berlin}"
+      # Login via Authentik (OIDC), all optional; see README "Login über Authentik".
+      OIDC_ENABLED: "${OIDC_ENABLED:-false}"
+      OIDC_ISSUER: "${OIDC_ISSUER:-}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-}"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:-}"
+      OIDC_CLIENT_SECRET_FILE: "${OIDC_CLIENT_SECRET_FILE:-}"
+      OIDC_SCOPES: "${OIDC_SCOPES:-openid profile email}"
+      OIDC_BUTTON_LABEL: "${OIDC_BUTTON_LABEL:-Mit Authentik anmelden}"
+      OIDC_ALLOWED_GROUPS: "${OIDC_ALLOWED_GROUPS:-}"
+      OIDC_ONLY: "${OIDC_ONLY:-false}"
+      OIDC_RP_LOGOUT: "${OIDC_RP_LOGOUT:-false}"
+      APP_BASE_URL: "${APP_BASE_URL:-}"
     ports:
       - "${HOST_PORT:-8080}:8080"
     volumes:

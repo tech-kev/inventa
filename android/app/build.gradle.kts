@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.browser) // Custom Tab for the login via Authentik
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

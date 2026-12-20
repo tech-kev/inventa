@@ -14,6 +14,7 @@ export default defineConfig({
       '/t/': backend,
       '/ai-img': backend,
       '/.well-known': backend,
+      '/auth/oidc': backend,
     },
   },
   build: { outDir: '../server/inventa/static', emptyOutDir: true, chunkSizeWarningLimit: 1000 },

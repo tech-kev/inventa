@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -105,6 +106,23 @@ class AuthSession(Base):
     last_seen: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
     user_agent: Mapped[str | None] = mapped_column(String(255))
+    # Only set for OIDC logins with OIDC_RP_LOGOUT, as id_token_hint for the provider's logout.
+    oidc_id_token: Mapped[str | None] = mapped_column(Text)
+
+
+class OidcIdentity(Base):
+    """Account at the OIDC provider, matched by (issuer, subject), never by e-mail."""
+
+    __tablename__ = "oidc_identities"
+    __table_args__ = (
+        UniqueConstraint("issuer", "subject", name="uq_oidc_identities_issuer_subject"),
+        UniqueConstraint("user_id", "issuer", name="uq_oidc_identities_user_issuer"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    issuer: Mapped[str] = mapped_column(String(255))
+    subject: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class Device(Base):

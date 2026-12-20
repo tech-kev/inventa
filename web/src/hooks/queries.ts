@@ -9,10 +9,27 @@ export interface Me {
   base_url: string
   nfc_write_protect?: boolean
   max_upload_mb?: number
+  has_password?: boolean
+  oidc_linked?: boolean
 }
 
 export function useMe() {
   return useQuery({ queryKey: ['me'], queryFn: () => api.get<Me>('/api/auth/me'), retry: false })
+}
+
+/** Login via Authentik, as the server announces it; `enabled: false` when OIDC is off. */
+export interface OidcOptions {
+  enabled: boolean
+  button_label?: string
+  only?: boolean
+}
+
+export function useOidcOptions() {
+  const { data } = useQuery({
+    queryKey: ['setup'],
+    queryFn: () => api.get<{ setup_complete: boolean; oidc?: OidcOptions }>('/api/setup/status'),
+  })
+  return data?.oidc
 }
 
 export function useLocations() {

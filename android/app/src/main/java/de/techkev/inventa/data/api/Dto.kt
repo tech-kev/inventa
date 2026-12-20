@@ -47,6 +47,23 @@ data class NfcPassword(
 data class SetupStatus(
     @SerialName("setup_complete") val setupComplete: Boolean,
     val version: String = "",
+    /** Login via Authentik; missing on servers before OIDC support. */
+    val oidc: OidcOptions? = null,
+)
+
+@Serializable
+data class OidcOptions(
+    val enabled: Boolean = false,
+    @SerialName("button_label") val buttonLabel: String = "Mit Authentik anmelden",
+    /** OIDC_ONLY: the password login only works for admins (emergency access). */
+    val only: Boolean = false,
+)
+
+@Serializable
+data class OidcExchangeRequest(
+    val code: String,
+    val verifier: String,
+    @SerialName("device_name") val deviceName: String,
 )
 
 @Serializable

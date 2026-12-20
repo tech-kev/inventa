@@ -19,8 +19,16 @@ interface InventaApi {
     suspend fun setupStatus(): SetupStatus
 
     /** Absolute URL: at login the server is not configured yet. */
+    @GET
+    suspend fun setupStatusAt(@Url url: String): SetupStatus
+
+    /** Absolute URL: at login the server is not configured yet. */
     @POST
     suspend fun deviceLogin(@Url url: String, @Body body: DeviceLoginRequest): DeviceLoginResponse
+
+    /** One-time code from the Authentik login (see OidcLogin) → device token, like deviceLogin. */
+    @POST
+    suspend fun oidcExchange(@Url url: String, @Body body: OidcExchangeRequest): DeviceLoginResponse
 
     @POST("api/auth/device/logout")
     suspend fun deviceLogout()

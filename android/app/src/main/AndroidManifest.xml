@@ -56,6 +56,16 @@
                 <data android:host="${appLinkHost}" />
                 <data android:pathPrefix="/t/" />
             </intent-filter>
+
+            <!-- Back from the login via Authentik: the server redirects the Custom Tab to
+                 <applicationId>://oidc?code=… (see data/auth/OidcLogin.kt). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" />
+                <data android:host="oidc" />
+            </intent-filter>
         </activity>
 
         <provider

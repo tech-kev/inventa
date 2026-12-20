@@ -38,7 +38,7 @@ Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](do
 
 ![Papierkorb](screenshots/web-papierkorb.png)
 - **Einstellungen** (nur Admins): Karten mit eigenem Speichern-Knopf, ungespeicherte Änderungen werden markiert.
-- **Passwort ändern**: Schlüssel-Symbol neben „Abmelden“ unten in der Seitenleiste.
+- **Passwort ändern**: Schlüssel-Symbol neben „Abmelden“ unten in der Seitenleiste. Ist der Login über Authentik eingeschaltet, heißt der Dialog „Anmeldung“ und zeigt zusätzlich die Verknüpfung mit Authentik (siehe [Login über Authentik](#login-über-authentik)).
 
   ![Passwort ändern](screenshots/web-passwort.png)
 - Der Darkmode folgt der Systemeinstellung. Unter 768 px Breite ersetzt eine kompakte Leiste oben die Seitenleiste.
@@ -82,9 +82,59 @@ Fehlt der Datenordner, legt Docker ihn an. Ein kurzer Init-Container (`init-perm
 4. Optional den **OpenRouter-API-Key** eintragen. Er wird mit dem App-Secret verschlüsselt gespeichert und danach nur noch maskiert angezeigt (`sk-or-…abcd`).
 5. Unter **Einstellungen** weitere Nutzer anlegen, Ort-Typen anpassen, KI-Modell und Budget wählen.
 
+## Login über Authentik
+
+Optional meldet man sich über [Authentik](https://goauthentik.io) an (OpenID Connect, Authorization Code Flow mit PKCE). Der Server ist der einzige OIDC-Client. Browser und App bekommen nie Tokens von Authentik, sondern wie beim Passwort-Login eine eigene Inventa-Sitzung bzw. ein Geräte-Token.
+
+| Login-Seite | Dialog „Anmeldung“ |
+|---|---|
+| ![Login mit Authentik-Button](screenshots/web-login-authentik.png) | ![Anmeldung mit Authentik verbinden](screenshots/web-anmeldung-authentik.png) |
+
+**Variablen** (in Portainer unter „Environment variables“, siehe `docker-compose.yml`):
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `OIDC_ENABLED` | `false` | Schaltet Button und Routen frei. Ohne gibt es weder Button noch `/auth/oidc/*` (404). |
+| `OIDC_ISSUER` | – | `https://auth.techkev.de/application/o/inventa/` (mit `/` am Ende, genau wie in der Discovery) |
+| `OIDC_CLIENT_ID` | – | aus Authentik |
+| `OIDC_CLIENT_SECRET` / `OIDC_CLIENT_SECRET_FILE` | – | Secret des confidential Clients, alternativ als Datei (Docker-Secret) |
+| `OIDC_SCOPES` | `openid profile email` | |
+| `OIDC_BUTTON_LABEL` | `Mit Authentik anmelden` | Text des Buttons in Web und App |
+| `OIDC_ALLOWED_GROUPS` | leer | Optional, kommagetrennt (z. B. `Familie`). Dann muss der `groups`-Claim eine davon enthalten. Zusätzlich zur Gruppenbindung in Authentik. |
+| `OIDC_ONLY` | `false` | Passwort-Login nur noch für Admins, die Login-Seite zeigt nur den Button. Notzugang: `/login?local=1`. |
+| `OIDC_RP_LOGOUT` | `false` | Abmelden in Inventa meldet auch bei Authentik ab (`end_session_endpoint` mit `id_token_hint`). Ab Werk nur lokal, andere Apps bleiben angemeldet. |
+| `APP_BASE_URL` | Basis-URL aus den Einstellungen | Öffentliche Adresse für die Redirect-URI, z. B. `https://inventa.techkev.de` |
+
+`OIDC_AUTO_CREATE` gibt es bewusst nicht. Konten entstehen nie automatisch, ein unbekanntes Authentik-Konto bekommt „Kein Konto mit diesem Authentik-Login verknüpft. Bitte an den Admin wenden.“, und der Server schreibt dessen `sub` ins Log. Name, E-Mail und Rolle übernimmt Inventa nie aus Authentik.
+
+**In Authentik** (OAuth2/OpenID-Provider, confidential):
+
+- Redirect-URI (strict): `https://inventa.techkev.de/auth/oidc/callback`. Login-Start ist `/auth/oidc/login`.
+- Post-Logout-Redirect (nur mit `OIDC_RP_LOGOUT`): `https://inventa.techkev.de/login`.
+- Signatur mit RS256 (Zertifikat am Provider), Scopes `openid profile email`.
+
+**Konten verknüpfen.** Die Zuordnung läuft nur über `(issuer, sub)`, nie über die E-Mail. Den `sub` zeigt Authentik am Benutzer, und nach einem abgelehnten Login steht er auch im Server-Log.
+
+```bash
+# im Container; der Issuer kommt aus OIDC_ISSUER
+docker exec inventa inventa link-oidc kevin <sub>
+docker exec inventa inventa link-oidc amelie <sub> --create --display-name Amelie   # legt ein Mitglied ohne Passwort an, falls es fehlt
+docker exec inventa inventa unlink-oidc amelie
+docker exec inventa inventa list-oidc
+```
+
+- **Selbst verknüpfen:** mit Passwort anmelden, Schlüssel-Symbol unten in der Seitenleiste → **Mit Authentik verbinden**. Lösen geht dort auch, aber nur mit Passwort, sonst würde man sich aussperren.
+- **Admins:** Unter **Einstellungen → Benutzer** steht „Authentik“ bzw. „ohne Passwort“ am Benutzer. Im Menü lässt sich die Verknüpfung lösen. Neue Benutzer lassen sich ohne Passwort anlegen und melden sich dann nur über Authentik an.
+
+**Notfallzugang:** Der Passwort-Login bleibt immer, für Admins auch mit `OIDC_ONLY` (`/login?local=1`). Ist Authentik nicht erreichbar, startet Inventa trotzdem, der Passwort-Login geht, und der Button meldet „Authentik ist gerade nicht erreichbar“. Discovery und Schlüssel lädt der Server erst bei Bedarf und hält sie im Speicher (Discovery 1 h, JWKS bis ein unbekannter Schlüssel auftaucht). Benutzer ohne Passwort warten bei einem Ausfall. Wer OIDC komplett loswerden will, setzt `OIDC_ENABLED=false` und deployt neu.
+
+**Android-App:** Bietet der eingegebene Server den Login über Authentik an, zeigt die App den Button. Die App öffnet `/auth/oidc/login?client=android` in einem Custom Tab (System-Browser, keine WebView, damit Passkeys funktionieren). Der Server macht den OIDC-Flow und leitet am Ende auf `de.techkev.inventa://oidc?code=…` zurück (Debug-Build: `de.techkev.inventa.debug://`). Der Code gilt 60 Sekunden und nur einmal. Die App tauscht ihn zusammen mit einem Verifier, den nur sie kennt, gegen ihr normales Geräte-Token (`POST /api/auth/oidc/exchange`). Ein Client-Secret steckt nicht in der APK, und in Authentik gibt es nur den einen Client des Servers.
+
+Sitzungen, Geräte-Tokens und Passwort-Logins funktionieren unverändert weiter. Inventa hat keine eigene 2FA, die MFA erzwingt Authentik.
+
 ## Android-App
 
-Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start fragt die App nach dem Link zu deinem Inventa (z. B. `https://inventa.example.org`), Benutzername und Passwort. Den Link kannst du auch per QR-Code eines gedruckten Etiketts übernehmen. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
+Die signierte APK hängt an jedem [Release](https://github.com/tech-kev/inventa/releases). Beim ersten Start fragt die App nach dem Link zu deinem Inventa (z. B. `https://inventa.example.org`), Benutzername und Passwort, oder bietet [Mit Authentik anmelden](#login-über-authentik) an. Den Link kannst du auch per QR-Code eines gedruckten Etiketts übernehmen. Die App bekommt ein eigenes Geräte-Token, das in den Einstellungen unter **Benutzer & Geräte** sichtbar ist und dort widerrufen werden kann.
 
 Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 

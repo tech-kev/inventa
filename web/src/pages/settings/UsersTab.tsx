@@ -6,7 +6,7 @@ import { Chip, Field } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { useMe } from '@/hooks/queries'
+import { useMe, useOidcOptions } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import { formatDate, relativeTime } from '@/lib/format'
 import type { User } from '@/lib/types'
@@ -22,13 +22,14 @@ interface Device {
   revoked_at: string | null
 }
 
-type UserRow = User & { last_active?: string | null }
+type UserRow = User & { last_active?: string | null; has_password?: boolean; oidc_linked?: boolean }
 
 const AVATAR = ['#12181C', '#7C3AED', '#0E7490', '#B45309', '#047857', '#BE185D']
 const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
 
 function NewUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient()
+  const oidcEnabled = !!useOidcOptions()?.enabled
   const [form, setForm] = useState({ username: '', display_name: '', password: '', role: 'member' })
   const create = useMutation({
     mutationFn: () => api.post('/api/admin/users', form),
@@ -53,7 +54,7 @@ function NewUserDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
           <Field label="Anzeigename">
             <input className="field-input" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
           </Field>
-          <Field label="Passwort (mind. 8 Zeichen)">
+          <Field label="Passwort (mind. 8 Zeichen)" hint={oidcEnabled ? 'Leer lassen, wenn sich der Benutzer nur über Authentik anmeldet.' : undefined}>
             <input className="field-input" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
           <Field label="Rolle">
@@ -119,6 +120,14 @@ export function UsersTab() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+  const unlink = useMutation({
+    mutationFn: (id: string) => api.del(`/api/admin/users/${id}/oidc`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      toast('Authentik-Verknüpfung gelöst')
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
   const revoke = useMutation({
     mutationFn: (id: string) => api.del(`/api/admin/devices/${id}`),
     onSuccess: () => {
@@ -146,6 +155,8 @@ export function UsersTab() {
               </span>
               <Chip className="h-6">{u.role === 'admin' ? 'Administrator' : 'Mitglied'}</Chip>
               {u.disabled && <Chip tone="danger" className="h-6">gesperrt</Chip>}
+              {u.oidc_linked && <Chip className="h-6" title="Meldet sich über Authentik an">Authentik</Chip>}
+              {u.has_password === false && <Chip className="h-6" title="Kein Passwort-Login">ohne Passwort</Chip>}
               <span className="w-[120px] text-xs text-muted-foreground" title={formatDate(u.last_active)}>
                 {u.id === me?.user.id ? 'gerade aktiv' : u.last_active ? relativeTime(u.last_active) : 'noch nie aktiv'}
               </span>
@@ -158,6 +169,11 @@ export function UsersTab() {
                   <DropdownMenuItem onSelect={() => patch.mutate({ id: u.id, body: { role: u.role === 'admin' ? 'member' : 'admin' } })}>
                     {u.role === 'admin' ? 'Zum Mitglied machen' : 'Zum Administrator machen'}
                   </DropdownMenuItem>
+                  {u.oidc_linked && (
+                    <DropdownMenuItem onSelect={() => confirm(`Authentik-Verknüpfung von ${u.display_name} lösen?`) && unlink.mutate(u.id)}>
+                      Authentik-Verknüpfung lösen
+                    </DropdownMenuItem>
+                  )}
                   {u.id !== me?.user.id && (
                     <>
                       <DropdownMenuItem onSelect={() => patch.mutate({ id: u.id, body: { disabled: !u.disabled } })}>{u.disabled ? 'Entsperren' : 'Sperren'}</DropdownMenuItem>

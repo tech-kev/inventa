@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
+import de.techkev.inventa.data.auth.OidcLogin
 import de.techkev.inventa.nfc.NfcController
 import de.techkev.inventa.ui.InventaRoot
 import de.techkev.inventa.ui.theme.InventaTheme
@@ -18,6 +19,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var nfc: NfcController
+    @Inject lateinit var oidc: OidcLogin
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,9 +43,10 @@ class MainActivity : ComponentActivity() {
         nfc.disable(this)
     }
 
-    /** App Link ({base}/t/{token}) or a tag scanned while the app was closed. */
+    /** App Link ({base}/t/{token}), a tag scanned while the app was closed, or the return from the Authentik login. */
     private fun handleIntent(intent: Intent?) {
         val action = intent?.action ?: return
+        if (action == Intent.ACTION_VIEW && intent.data?.let { oidc.deliver(it) } == true) return
         if (action == Intent.ACTION_VIEW || action == NfcAdapter.ACTION_NDEF_DISCOVERED) {
             (intent.dataString ?: ndefUrl(intent))?.let { nfc.dispatchUrl(it) }
         } else if (action == Intent.ACTION_MAIN || action == NfcAdapter.ACTION_TAG_DISCOVERED || action == NfcAdapter.ACTION_TECH_DISCOVERED) {
