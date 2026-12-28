@@ -49,6 +49,8 @@ data class AppSettings(
     /** Server-wide tag password (PWD, PACK), kept so tags can be protected offline. */
     val nfcPasswordHex: String? = null,
     val nfcPackHex: String? = null,
+    /** This device only: false keeps the app in portrait. */
+    val allowLandscape: Boolean = true,
 )
 
 @Singleton
@@ -70,6 +72,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val nfcProtect = booleanPreferencesKey("nfc_write_protect")
         val nfcPassword = stringPreferencesKey("nfc_password_hex")
         val nfcPack = stringPreferencesKey("nfc_pack_hex")
+        val allowLandscape = booleanPreferencesKey("allow_landscape")
         val flash = stringPreferencesKey("camera_flash")
     }
 
@@ -85,10 +88,9 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         )
     }.stateIn(scope, SharingStarted.Eagerly, runBlocking { readSession() })
 
-    val settings: StateFlow<AppSettings> = store.data.map { p ->
-        AppSettings(photosWifiOnly = p[K.wifiOnly] ?: true, nfcWriteProtect = p[K.nfcProtect] ?: true,
-            nfcPasswordHex = p[K.nfcPassword], nfcPackHex = p[K.nfcPack])
-    }.stateIn(scope, SharingStarted.Eagerly, AppSettings())
+    // Read up front like the session: MainActivity needs the orientation before the first frame.
+    val settings: StateFlow<AppSettings> = store.data.map(::settingsOf)
+        .stateIn(scope, SharingStarted.Eagerly, runBlocking { settingsOf(store.data.first()) })
 
     val lastSync = store.data.map { it[K.lastSync] }
 
@@ -99,6 +101,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     suspend fun setFlashMode(mode: FlashMode) {
         store.edit { it[K.flash] = mode.name }
     }
+
+    private fun settingsOf(p: Preferences) =
+        AppSettings(photosWifiOnly = p[K.wifiOnly] ?: true, nfcWriteProtect = p[K.nfcProtect] ?: true,
+            nfcPasswordHex = p[K.nfcPassword], nfcPackHex = p[K.nfcPack], allowLandscape = p[K.allowLandscape] ?: true)
 
     private suspend fun readSession(): Session {
         val p = store.data.first()
@@ -158,6 +164,10 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     suspend fun setPhotosWifiOnly(value: Boolean) {
         store.edit { it[K.wifiOnly] = value }
+    }
+
+    suspend fun setAllowLandscape(value: Boolean) {
+        store.edit { it[K.allowLandscape] = value }
     }
 
     suspend fun resetSyncCursor() {

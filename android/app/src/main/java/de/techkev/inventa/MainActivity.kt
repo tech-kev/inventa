@@ -9,21 +9,32 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import de.techkev.inventa.data.auth.OidcLogin
+import de.techkev.inventa.data.prefs.AppPrefs
 import de.techkev.inventa.nfc.NfcController
 import de.techkev.inventa.ui.InventaRoot
+import de.techkev.inventa.ui.components.ScreenOrientation
 import de.techkev.inventa.ui.theme.InventaTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var nfc: NfcController
     @Inject lateinit var oidc: OidcLogin
+    @Inject lateinit var prefs: AppPrefs
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            prefs.settings.map { it.allowLandscape }.distinctUntilChanged()
+                .collect { ScreenOrientation.setLandscapeAllowed(this@MainActivity, it) }
+        }
         setContent { InventaTheme { InventaRoot() } }
         if (savedInstanceState == null) handleIntent(intent)
     }

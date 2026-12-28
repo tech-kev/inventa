@@ -149,6 +149,7 @@ Die App kann alles, was die Web-Oberfläche kann. Sie hat zwei Tabs:
 - **Zurück:** Die Android-Zurück-Geste funktioniert überall, auch aus Vollbild, Kamera, QR-Scan und Sheets heraus, mit Predictive Back: Vorwärts schiebt sich der neue Screen von rechts herein, zurück geht es spiegelbildlich nach rechts hinaus, beim Wischen folgt der Screen dem Finger.
 - **Verwaltung** (Profil → Einstellungen, nur Admins): Basis-URL, KI (Modell, API-Key, Auslöser, Budget, Prompt, Kosten), Ort-Typen, Benutzer, Geräte, Backups und System mit Aktivität. Jeder kann dort sein Passwort ändern.
 - Inbox-Aktionen, „Neu identifizieren“, Etiketten und Verwaltung brauchen eine Verbindung zum Server, alles andere geht auch offline.
+- **Querformat abschalten** (Profil → Einstellungen → „Ins Querformat drehen“): Die App bleibt dann immer im Hochformat, unabhängig von der Drehung des Handys. Gilt nur für dieses Gerät. Auf Tablets ab Android 16 kann das System die Einstellung ignorieren.
 - Oben rechts zeigt die Wolke den Sync-Status (synchron, ausstehend, offline, Fehler), das Profil führt zu den Einstellungen.
 
 | Home | Ort | Gegenstand |

@@ -74,6 +74,8 @@ class SettingsViewModel @Inject constructor(
         scheduler.downloadOriginals()
     }
 
+    fun setAllowLandscape(v: Boolean) = viewModelScope.launch { prefs.setAllowLandscape(v) }
+
     fun syncNow() = scheduler.syncNow()
 
     fun logout() = viewModelScope.launch {
@@ -127,6 +129,11 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
                 headlineContent = { Text("Bilder nur im WLAN laden") },
                 supportingContent = { Text("Vorschaubilder kommen immer, Originale nur im WLAN.") },
                 trailingContent = { Switch(checked = settings.photosWifiOnly, onCheckedChange = vm::setWifiOnly) },
+            )
+            ListItem(
+                headlineContent = { Text("Ins Querformat drehen") },
+                supportingContent = { Text("Aus: Die App bleibt auf diesem Gerät immer im Hochformat.") },
+                trailingContent = { Switch(checked = settings.allowLandscape, onCheckedChange = vm::setAllowLandscape) },
             )
             ListItem(
                 headlineContent = { Text("Synchronisieren") },
