@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 # Bump together with the release tag (vX.Y.Z). INVENTA_VERSION overrides it, e.g. from a CI build.
-VERSION = os.environ.get("INVENTA_VERSION") or "0.6.1"
+VERSION = os.environ.get("INVENTA_VERSION") or "0.7.0"
 
 
 def data_dir() -> Path:
