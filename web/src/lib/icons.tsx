@@ -1,47 +1,13 @@
-import {
-  Archive,
-  Armchair,
-  Box,
-  Boxes,
-  Briefcase,
-  Car,
-  DoorOpen,
-  Folder,
-  Home,
-  Inbox,
-  Layers,
-  Library,
-  type LucideIcon,
-  Package,
-  Refrigerator,
-  ShoppingBag,
-  SquareDashed,
-  Warehouse,
-  Wrench,
-} from 'lucide-react'
+import { type LucideIcon, Package } from 'lucide-react'
+import { LOCATION_ICON_GROUPS } from './locationIcons.gen'
 
-/** Icons shared with the Android app (same keys there). */
-export const LOCATION_ICONS: Record<string, LucideIcon> = {
-  package: Package,
-  box: Box,
-  boxes: Boxes,
-  layers: Layers,
-  library: Library,
-  archive: Archive,
-  inbox: Inbox,
-  'door-open': DoorOpen,
-  'square-dashed': SquareDashed,
-  home: Home,
-  warehouse: Warehouse,
-  armchair: Armchair,
-  refrigerator: Refrigerator,
-  briefcase: Briefcase,
-  'shopping-bag': ShoppingBag,
-  folder: Folder,
-  wrench: Wrench,
-  car: Car,
+const BY_KEY = new Map(LOCATION_ICON_GROUPS.flatMap((g) => g.icons).map((i) => [i.key, i]))
+
+/** Icon of a location type (same keys in the app and on labels). */
+export function iconFor(key: string | null | undefined): LucideIcon {
+  return (key && BY_KEY.get(key)?.icon) || Package
 }
 
-export function iconFor(name: string | undefined): LucideIcon {
-  return (name && LOCATION_ICONS[name]) || Package
+export function iconLabel(key: string): string {
+  return BY_KEY.get(key)?.label ?? key
 }

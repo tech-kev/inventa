@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -71,6 +72,7 @@ import de.techkev.inventa.data.sync.SyncScheduler
 import de.techkev.inventa.ui.AdminRoute
 import de.techkev.inventa.ui.LocalAppVm
 import de.techkev.inventa.ui.components.InventaSheet
+import de.techkev.inventa.ui.components.LocationIcons
 import de.techkev.inventa.ui.components.Lucide
 import de.techkev.inventa.ui.components.OutlineButton
 import de.techkev.inventa.ui.components.PrimaryButton
@@ -80,6 +82,7 @@ import de.techkev.inventa.ui.components.SelectChip
 import de.techkev.inventa.ui.components.TonalButton
 import de.techkev.inventa.ui.components.TypeTile
 import de.techkev.inventa.ui.components.parseColor
+import de.techkev.inventa.ui.components.typeIcon
 import de.techkev.inventa.ui.theme.Ink
 import de.techkev.inventa.ui.theme.Type
 import kotlinx.coroutines.flow.SharingStarted
@@ -417,8 +420,6 @@ private fun BackupsSection(s: JsonObject, vm: AdminViewModel) {
 
 // --- types -------------------------------------------------------------------------
 
-private val TYPE_ICONS = listOf("package", "boxes", "layers", "library", "archive", "inbox", "door-open", "square-dashed", "home",
-    "warehouse", "armchair", "refrigerator", "briefcase", "shopping-bag", "folder", "wrench", "car")
 private val TYPE_COLORS = listOf("#d97706", "#2563eb", "#7c3aed", "#059669", "#db2777", "#475569", "#0891b2", "#dc2626", "#65a30d", "#64748b")
 
 @Composable
@@ -455,16 +456,7 @@ private fun TypeSheet(type: LocationTypeEntity?, vm: AdminViewModel, onClose: ()
             .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (type == null) "Neuer Ort-Typ" else "Ort-Typ bearbeiten", style = Type.h1, color = Ink.ink)
             OutlinedTextField(name, { name = it.take(64) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text("Symbol", style = Type.bodySemi, color = Ink.ink)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TYPE_ICONS.forEach { k ->
-                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-                        .border(2.dp, if (k == icon) Ink.accent else Ink.borderSoft, RoundedCornerShape(12.dp))
-                        .clickable(role = Role.RadioButton) { icon = k }, contentAlignment = Alignment.Center) {
-                        Icon(de.techkev.inventa.ui.components.typeIcon(k), contentDescription = k, tint = parseColor(color), modifier = Modifier.size(22.dp))
-                    }
-                }
-            }
+            IconChooser(icon, parseColor(color)) { icon = it }
             Text("Farbe", style = Type.bodySemi, color = Ink.ink)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TYPE_COLORS.forEach { c ->
@@ -490,6 +482,48 @@ private fun TypeSheet(type: LocationTypeEntity?, vm: AdminViewModel, onClose: ()
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
     )
 }
+
+/** Current icon as a row; tapping it opens the full grid, so colour and save stay close by. */
+@Composable
+private fun IconChooser(selected: String, color: Color, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, Ink.borderSoft, RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button) { open = !open }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(typeIcon(selected), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        Text("Symbol: ${LocationIcons.byKey[selected]?.label ?: selected}", style = Type.bodySemi, color = Ink.ink,
+            modifier = Modifier.weight(1f))
+        Text(if (open) "Schließen" else "Ändern", style = Type.smallSemi, color = Ink.accent)
+    }
+    if (open) LocationIcons.groups.forEach { (group, icons) ->
+        Text(group, style = Type.smallSemi, color = Ink.ink2)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            icons.chunked(ICON_COLUMNS).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { i ->
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .border(2.dp, if (i.key == selected) Ink.accent else Color.Transparent, RoundedCornerShape(12.dp))
+                                .clickable(role = Role.RadioButton) { onSelect(i.key); open = false }
+                                .padding(horizontal = 2.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(typeIcon(i.key), contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+                            Text(i.label, style = Type.caption, color = Ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(ICON_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+private const val ICON_COLUMNS = 4
 
 // --- users and devices -------------------------------------------------------------
 

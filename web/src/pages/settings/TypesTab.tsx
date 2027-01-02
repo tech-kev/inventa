@@ -2,16 +2,17 @@ import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSe
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { GripVertical, Package, Pencil, Trash2 } from 'lucide-react'
+import { GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { IconPicker } from '@/components/IconPicker'
 import { Field } from '@/components/kit'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useLocations, useLocationTypes } from '@/hooks/queries'
 import { api, errorMessage } from '@/lib/api'
 import { plural } from '@/lib/format'
-import { LOCATION_ICONS } from '@/lib/icons'
+import { iconFor } from '@/lib/icons'
 import type { LocationType } from '@/lib/types'
 import { typeInk, typeTint } from '@/lib/visual'
 import { cn } from '@/lib/utils'
@@ -19,7 +20,7 @@ import { Section } from './Field'
 
 function TypeRow({ t, count, onEdit }: { t: LocationType; count: number; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: t.id })
-  const Icon = LOCATION_ICONS[t.icon] ?? Package
+  const Icon = iconFor(t.icon)
   return (
     <div
       ref={setNodeRef}
@@ -81,7 +82,7 @@ function TypeForm({ type, onClose }: { type: LocationType; onClose: () => void }
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
-  const Icon = LOCATION_ICONS[icon] ?? Package
+  const Icon = iconFor(icon)
   return (
     <form className="contents" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate() }}>
       <DialogHeader>
@@ -94,17 +95,11 @@ function TypeForm({ type, onClose }: { type: LocationType; onClose: () => void }
         <Field label="Name" className="flex-1">
           <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </Field>
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Field label="Icon" className="flex-[1_1_180px]">
-          <select className="field-input" value={icon} onChange={(e) => setIcon(e.target.value)}>
-            {Object.keys(LOCATION_ICONS).map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </Field>
-        <Field label="Farbe" className="flex-[0_1_140px]">
+        <Field label="Farbe" className="w-16">
           <input type="color" className="field-input cursor-pointer p-1" value={color} onChange={(e) => setColor(e.target.value)} />
         </Field>
       </div>
+      <IconPicker value={icon} onChange={setIcon} />
       <DialogFooter className="sm:justify-between">
         <Button type="button" variant="destructive" onClick={() => confirm(`Typ „${type.name}“ löschen? Orte dieses Typs werden „ohne Typ“.`) && remove.mutate()}>
           <Trash2 /> Löschen

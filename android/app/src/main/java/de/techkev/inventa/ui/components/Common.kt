@@ -8,16 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Chair
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Kitchen
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.ViewModule
-import androidx.compose.material.icons.outlined.Warehouse
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,27 +37,9 @@ import java.io.File
 val LocalServerUrl = compositionLocalOf { "" }
 val LocalCatalog = compositionLocalOf { CatalogSnapshot() }
 
-/** Same keys as the web UI (Lucide names). Prototype icons are drawn 1:1, the rest falls back to Material. */
-fun typeIcon(name: String?, stroke: Float = 2f): ImageVector = when (name) {
-    "package", "box" -> Lucide.icon(Lucide.PACKAGE, stroke)
-    "layers" -> Lucide.icon(Lucide.LAYERS, stroke)
-    "library" -> Lucide.icon(Lucide.LIBRARY, stroke)
-    "archive" -> Lucide.icon(Lucide.ARCHIVE, stroke)
-    "inbox" -> Lucide.icon(Lucide.INBOX, stroke)
-    "door-open" -> Lucide.icon(Lucide.DOOR, stroke)
-    "square-dashed" -> Lucide.icon(Lucide.DASHED, stroke)
-    "wrench" -> Lucide.icon(Lucide.WRENCH, stroke)
-    "boxes" -> Icons.Outlined.ViewModule
-    "home" -> Icons.Outlined.Home
-    "warehouse" -> Icons.Outlined.Warehouse
-    "armchair" -> Icons.Outlined.Chair
-    "refrigerator" -> Icons.Outlined.Kitchen
-    "briefcase" -> Icons.Outlined.Work
-    "shopping-bag" -> Icons.Outlined.ShoppingBag
-    "folder" -> Icons.Outlined.Folder
-    "car" -> Icons.Outlined.DirectionsCar
-    else -> Lucide.icon(Lucide.PACKAGE, stroke)
-}
+/** Same keys as the web UI, see [LocationIcons]. Unknown keys (newer server) show the package. */
+fun typeIcon(name: String?, stroke: Float = 2f): ImageVector =
+    Lucide.icon(LocationIcons.byKey[name]?.path ?: Lucide.PACKAGE, stroke)
 
 private val Slate = Color(0xFF475569)
 

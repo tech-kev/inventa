@@ -1,6 +1,5 @@
 import { useTypeColor, useTypeMap } from '@/hooks/queries'
-import { Package } from 'lucide-react'
-import { LOCATION_ICONS } from '@/lib/icons'
+import { iconFor } from '@/lib/icons'
 import { typeInk, typeTint } from '@/lib/visual'
 import { cn } from '@/lib/utils'
 
@@ -18,7 +17,7 @@ const SIZES: Record<number, [number, number]> = {
 export function TypeTile({ typeId, size = 28, className }: { typeId: string | null; size?: keyof typeof SIZES; className?: string }) {
   const types = useTypeMap()
   const t = typeId ? types.get(typeId) : undefined
-  const Icon = (t?.icon && LOCATION_ICONS[t.icon]) || Package
+  const Icon = iconFor(t?.icon)
   const [radius, icon] = SIZES[size]
   return (
     <span

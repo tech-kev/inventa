@@ -17,6 +17,8 @@ Selbstgehostetes Haushalts-Inventar mit nativer Android-App. Du fotografierst Ge
 | ![Orte](screenshots/web-orte.png) | ![Inbox](screenshots/web-inbox.png) |
 | **Etiketten** | **KI-Einstellungen** |
 | ![Etiketten](screenshots/web-etiketten.png) | ![KI](screenshots/web-einstellungen-ki.png) |
+| **Icons für Ort-Typen** | |
+| ![Icon-Auswahl](screenshots/web-ort-typ-icons.png) | |
 
 Die Web-Oberfläche folgt dem Entwurf in [docs/ui-prototype/inventa-web.html](docs/ui-prototype/inventa-web.html). Der Umsetzungsstand steht in [PLAN_WEB.md](PLAN_WEB.md).
 
@@ -223,3 +225,5 @@ cd android
 ```
 
 `INVENTA_DATA_DIR` ist nur für die Entwicklung gedacht, im Container ist der Datenpfad fest `/data`. Das Sync-Protokoll zwischen App und Server ist in [docs/sync.md](docs/sync.md) beschrieben.
+
+**Icons für Ort-Typen** kommen für Web, App und Etiketten aus einer Quelle: SVG nach `server/inventa/assets/icons/` legen, im `CATALOG` in `scripts/gen_icons.py` eintragen und `python3 scripts/gen_icons.py` ausführen. Bestehende Schlüssel nie umbenennen, sie stehen in der Datenbank.
